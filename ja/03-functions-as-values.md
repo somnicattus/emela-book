@@ -246,6 +246,38 @@ $ emela run
 - 2 つのローカル関数が互いに呼び合うことはできません。それぞれ自分の宣言以降でしか可視にならないためです。
 - メソッド呼び出しでは見つかりません。
 
+## 実験的機能：マークアップ
+
+実験的機能 `markup` を有効にすると（`[intro.experimental]`、`[fn.markup]`）、拡張子が `.emelx` のファイルでは、入れ子になった呼び出しをマークアップとして書けます。HTML 専用の構文ではありません。*要素*はタグが名指しする関数の呼び出しであり、それ以上の意味はありません。
+
+```emelx
+fn text(value: String) -> String {
+  value
+}
+
+fn p(class: fn() -> String, children: List[fn() -> String]) -> String {
+  "<p class=\"#{class()}\">#{String.concat(List.map(children, |child| child()))}</p>"
+}
+
+fn greeting(user: String) -> String {
+  <p class="note">Hello, #{user}!</p>
+}
+```
+
+`greeting` は次の呼び出しと同じ意味です。属性と子はどれも、パラメータのない関数に包まれます。
+
+```emel
+fn greeting(user: String) -> String {
+  p(class: || "note", children: [|| text("Hello, #{user}!")])
+}
+```
+
+- 属性は名前付き引数です。`class="note"` は `|| "note"` を、`count={n + 1}` は `|| n + 1` を渡します。値のない属性 `count` は、変数 `count` を値とする属性の省略形です。
+- 子は、書いた順のリスト `children` として渡されます。要素 `<g />` は `|| g()`、穴 `{e}` は `|| e`、テキストは `|| text("...")` になります。`text` にはその場所でスコープにある関数が使われます。`<f />` は `children` を渡さず、`<>...</>` は関数 `fragment` を呼び出します。
+- テキスト中の改行を含む空白は、テキストの両端では取り除かれ、途中では 1 つの空白になります。
+- タグと属性は小文字の名前です。そのため属性名に `-` は使えず、予約語も使えません。パラメータ `type_` に渡す属性は `type_="text"` と書きます。
+- 型・エラー・エフェクトは呼び出しのものと同じです。綴りを誤った属性は存在しない引数名として、足りない属性は引数の不足として報告されます。
+
 ## まとめ
 
 - 呼び出しなしの関数名、コンストラクタ、または `|params| body` が関数値になります。

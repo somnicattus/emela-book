@@ -143,6 +143,7 @@ error[E4301]: effects `Console`, `Clock` are not provided in test function `need
 - `TestConsole` は出力された行を、`State` で保持するリストに追加します。
 - `TestClock` は仮想時刻を `State` で保持します。`sleep` はプログラム内で他に実行できるものがなくなるまでだけ待ち、その時点で時計が最も早いスリープの時刻まで進んでそれを起こします。1 時間スリープするテストも一瞬で終わります。
 - `TestStdin`、`TestStdout`、`TestStderr` はプロセスの標準ストリームの代わりになります。
+- `TestCommand` は他のプログラムの実行の代わりになります。各リクエストへの応答はテスト側が決め、実際のプログラムは起動されません（`[api.std.command]`）。
 
 これらのハンドラは記録する内容を `State` エフェクトに保持するため、同じ `with` 内に `State(...)` 項目を並べて提供し、テストの末尾でエフェクトエイリアスから最終状態を読み取ります（第 6 章、`[effect.state]`）。次のテストは `test/countdown_test.emel` に置きます。
 
@@ -157,12 +158,7 @@ import Std.State.{State}
 @test
 fn prints_each_second() {
   start = Instant.from_unix_milliseconds(0)
-  with (
-    State(start),
-    TestClock,
-    State([]),
-    TestConsole,
-  ) {
+  with State(start), TestClock, State([]), TestConsole {
     Countdown.countdown(3)
     lines <- State[List[String]]
     assert lines.get() == ["3 seconds", "2 seconds", "1 second", "liftoff"]
@@ -172,12 +168,7 @@ fn prints_each_second() {
 @test
 fn takes_three_seconds() {
   start = Instant.from_unix_milliseconds(0)
-  with (
-    State(start),
-    TestClock,
-    State([]),
-    TestConsole,
-  ) {
+  with State(start), TestClock, State([]), TestConsole {
     Countdown.countdown(3)
     now <- State[Instant]
     assert Instant.to_unix_milliseconds(now.get()) == 3000

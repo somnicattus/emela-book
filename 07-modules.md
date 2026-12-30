@@ -16,7 +16,7 @@ shop/
         └── invoice.emel        # module Billing.Invoice
 ```
 
-There is no declaration inside a file that names its module, and no way to put two modules in one file. File and directory names are lower case; `json_codec.emel` is the module `JsonCodec`. Two modules cannot import each other, directly or through others.
+There is no declaration inside a file that names its module, and no way to put two modules in one file. File and directory names are lower case; `json_codec.emel` is the module `JsonCodec`. Two modules cannot import each other, directly or through others. (With the experimental feature `markup`, chapter 3, a `.emelx` file is a module by the same rules.)
 
 `src/email.emel`:
 
@@ -114,7 +114,28 @@ error[E2104]: `format_cents` is private to module `Billing.Invoice`
 
 `pub` goes on top-level declarations: functions, types, enums, errors, constants, and the effects, handlers, layers and traits of Part II. The fields of a public type and the variants of a public enum are public with it; there is no way to hide one field or one variant. Names a module imports are not passed on: importing `Billing.Invoice` does not make `Email` visible to the importer.
 
-A public function is part of what the module promises to other modules, so its signature is usually written out in full, with its result type, `fails` and `uses`. They can be inferred (chapter 2), and the language server offers to write the inferred ones in.
+A public function is part of what the module promises to other modules, so its signature is usually written out in full, with its result type, `fails` and `uses`. They can be inferred (chapter 2), but then a change inside the body can change what other modules see. `emela lint` reports a `pub fn` that leaves out its result type, or its `uses` when it has effects (W3003), and `emela lint --fix` writes the inferred ones in; the language server offers the same fix (`[module.pub-signature]`, `[cmd.lint]`):
+
+```emel
+pub fn shout(name: String) {
+  "#{name}!"
+}
+```
+
+```console
+$ emela lint
+warning[W3003]: public function `shout` omits `-> String`
+   ╭─[ src/main.emel:1:8 ]
+   │
+ 1 │ pub fn shout(name: String) {
+   │        ──┬──
+   │          ╰────
+───╯
+
+1 warning
+```
+
+`emela lint` reports everything that `emela check` does, and *lints* besides: remarks on how a correct program is written. It exits with code 1 when it reports anything, so it can be a step of continuous integration.
 
 ## opaque: hiding a representation
 

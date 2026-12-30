@@ -1,6 +1,6 @@
 # 10. エフェクトとハンドラを定義する
 
-第 6 章では標準ライブラリのエフェクトとハンドラを使いました。この章では、自分でそれらを宣言する方法を解説します。`effect` は操作のインターフェースを定義し、`handler` はそれらを実装し、ケイパビリティ値（`use E`）は特定のハンドラをその `with` の外へ漏らさずに明示的に渡せるようにし、ハンドラメンバはスコープ付きリソースをオンデマンドで開き、`layer` はハンドラやハンドラメンバを束ねます（`[effect]`）。
+第 6 章では標準ライブラリのエフェクトとハンドラを使いました。この章では、自分でそれらを宣言する方法を解説します。`effect` は操作のインターフェースを定義し、`handler` はそれらを実装し、ケイパビリティ値（`use E`）は特定のハンドラをその `with` の外へ漏らさずに明示的に渡せるようにし、ハンドラメンバはスコープ付きリソースをオンデマンドで開き、`layer` はハンドラやハンドラメンバを束ね、ラベルは 1 つのエフェクトの 2 つの用途を区別します（`[effect]`）。
 
 ## エフェクトとハンドラを宣言する
 
@@ -105,7 +105,7 @@ Some("Ada")
 
 - `State[S]` は `get() -> S`、`set(value: S) -> ()`、`update(f: fn(S) -> S) -> ()` を提供します。`update` の `f` は純粋であるため、複数のタスクが状態を共有している場合でも `update` はアトミックに実行されます（第 13 章）。
 - `with State(initial) { body }` は `State[S]` を名前で提供して `R` から `State[S]` を取り除き、`with st = State(initial) { body }` は `use State[S]` ケイパビリティとして束縛します（`[effect.state]`）。状態は `with` の終了とともに終わり、`body` がエラーで失敗すると破棄されてエラーだけが伝播します（失敗時にも状態を保持したい場合は `body` の中で `escape` します）。
-- 型引数が異なるエフェクトは `R` の中で別物として区別されます。`State[Int]` と `State[String]` は衝突しません。同じ基底型を持つ 2 つの状態を区別したい場合は、名前付き項目として開く（`with hits = State(0), misses = State(0)`）か、別々の 1 フィールド型でラップします（`type Hits(n: Int)`、`type Misses(n: Int)`）。
+- 型引数が異なるエフェクトは `R` の中で別物として区別されます。`State[Int]` と `State[String]` は衝突しません。同じ基底型を持つ 2 つの状態を区別したい場合は、名前付き項目として開く（`with hits = State(0), misses = State(0)`）か、別々の 1 フィールド型でラップする（`type Hits(n: Int)`、`type Misses(n: Int)`）か、それぞれにラベルを宣言します（後述）。
 
 ## 名前付き `with` 項目とケイパビリティ型 `use E`
 
@@ -136,10 +136,7 @@ fn mirror(primary: use Logger, secondary: use Logger, msg: String) -> () {
 
 fn main() {
   with SystemConsole {
-    with (
-      app = PrefixLogger(prefix: "app"),
-      audit = PrefixLogger(prefix: "audit"),
-    ) {
+    with app = PrefixLogger(prefix: "app"), audit = PrefixLogger(prefix: "audit") {
       mirror(app, audit, "user signed in")
     }
   }
@@ -153,12 +150,70 @@ $ emela run
 ```
 
 - `app` と `audit` は*ケイパビリティ*（または*ケイパビリティ値*）です。初期化済みのハンドラを表す値であり、型は `use Logger` です。操作はケイパビリティに対して直接呼び出します（`primary.info(msg)`）。
-- 第 6 章のとおり、`with` の項目リストを括弧で囲むと（`with (item1, item2, ...) { ... }`）、末尾のカンマ付きで複数行に分けて書けます（`[effect.with]`）。
+- 第 6 章のとおり、1 行に収まらない `with` の項目リストは括弧で囲み（`with (item1, item2, ...) { ... }`）、1 行に 1 項目ずつ、末尾のカンマ付きで書きます（`[effect.with]`、`[fmt.wrap]`）。
 - 名前付き項目は名前による提供を行いません。`with app = PrefixLogger(...)` は `app` という束縛を通じてのみハンドラを利用可能にし、`log <- Logger` や同じ `with` 内の他項目の要件に対して `Logger` を提供しません。また、名前付き項目が後続の項目で上書きされることもありません。
 - `layer`（後述）を名前付き項目として束縛することはできません（`with x = Platform()` はコンパイルできません）。
-- `log <- Logger` は*エフェクトエイリアス*であり、値ではありません。`log.op(...)` や `log.op` としてしか使えず、`use Logger` 型のパラメータに渡すことはできません。
+- `log <- Logger` は*エフェクトエイリアス*であり、値ではありません。書けるのは `log.op(...)` と `log.op`、および呼び出しの引数（次節）だけです。データに格納したり、返したり、別の名前に束縛したりするとコンパイルエラーになります（E4404）。
 - `use E` は型であり、パラメータ、フィールド、タプル、リスト、戻り値の型に書けます。複数のエフェクトを実装するハンドラは `use E1 + E2` 型の値を生成し、これは `use E1` が期待される場所へ渡せます（`E1` の操作だけに狭められます）。制約のない型パラメータ `[C]` はケイパビリティ型をそのまま受け入れます。`use E` はどのトレイトも満たさないため、2 つのケイパビリティを `==` で比較することはできません。
 - ケイパビリティ（または型の中にケイパビリティを含む値）をハンドラの `init` の引数として渡すと、そのケイパビリティは `captures(H)` に記録され、そのハンドラを開く `with` の `R` に残ります（`[type.rules]`）。`captures(H)` は `with` の外側から来るため同じ `with` の項目によっては提供されず、外側の `with` がそのライフタイムや中断可能性を引き続き追跡します（第 14 章、第 15 章）。
+
+### エフェクトの提供元を束縛する
+
+エフェクトを名前で使う関数から、ケイパビリティを受け取る関数を呼びたいことがあります。名前付き項目の右辺にハンドラではなく*エフェクト*を書いた `x = E` は、すでに `E` を名前で提供しているケイパビリティを束縛します（`[effect.with]`）。
+
+```emel
+import Std.Console.{Console, SystemConsole}
+
+effect Logger {
+  fn info(msg: String) -> ()
+}
+
+handler ConsoleLogger: Logger {
+  fn info(msg) {
+    console <- Console
+    console.print_line(msg)
+  }
+}
+
+fn audit(log: use Logger, msg: String) -> () {
+  log.info("audit: #{msg}")
+}
+
+fn sign_in(user: String) -> () uses { Logger } {
+  with log = Logger {
+    log.info("#{user} signed in")
+    audit(log, user)
+  }
+}
+
+fn sign_out(user: String) -> () uses { Logger } {
+  log <- Logger
+  log.info("#{user} signed out")
+  audit(log, user)
+}
+
+fn main() {
+  with SystemConsole, ConsoleLogger {
+    sign_in("ada")
+    sign_out("ada")
+  }
+}
+```
+
+```console
+$ emela run
+ada signed in
+audit: ada
+ada signed out
+audit: ada
+```
+
+- `with log = Logger { ... }` はハンドラを開きません。`init` も `release` も実行されません。要件として `Logger` を要求するため `sign_in` には引き続き `uses { Logger }` があり、それを提供しているハンドラにブロックの中で `log` という名前を付けます。
+- ブロックの内側の `with` が `Logger` をあらためて提供しても、`log` は元のハンドラを指し続けます。
+- すべての名前付き項目と同じく `x = E` は名前による提供を行いません。また、ハンドラ自体はより長く生きていても、`x` がその `with` の外へ出ることはできません（E4405）。
+- エフェクトエイリアスを引数に書くのは、同じことの省略形です（`[effect.use]`）。`sign_out` の `audit(log, user)` は、新しい名前 `h` を使った `with h = Logger { audit(h, user) }` を意味します。ケイパビリティはその呼び出しの間だけ存在するため、呼び出しの結果がそれを保持することはできず（E4405）、その呼び出しは末尾呼び出しにもなりません（第 4 章）。`with` の項目の `init` にエイリアスをこの形で渡すことはできないので（E4404）、外側を `with log = Logger` で囲みます。
+- `State`、`Tasks`、`Queue`、`Semaphore`、`Generator` は、いずれもエフェクトとその組み込みハンドラの両方の名前です。名前付き項目では括弧の有無で区別します。`with n = State(0)` は新しい状態を開き、`with n = State[Int]` はすでに提供されている状態を束縛します。
+- ホストエフェクトは束縛できません（`with io = Io` は E4402）。それを提供するハンドラが存在しないためです。
 
 ## ハンドラメンバ
 
@@ -285,7 +340,73 @@ $ emela run
 - 1 つの `layer` 内で同じエフェクトを提供する項目を 2 つ書くとコンパイルエラーになります。レイヤ間やハンドラ要件の循環もコンパイルできません。
 - レイヤは一部の要件を未解決のまま残し、外側の `with` から提供させることができます。`with` でレイヤの後ろにハンドラを並べる（`with AppLive(name: "billing"), StaticConfig(name: "staging")`）とそのハンドラだけが差し替わり、上書きされた側のハンドラは初期化すらされません（`[effect.with]`）。
 
-監査ログと通常のコンソールのように、似た操作を持つ 2 つの異なる役割を区別したい場合は、2 つの名前付きケイパビリティ（`use Console`）を渡すか、別の `effect` と転送用ハンドラを宣言します（第 14 章）。
+## ラベルと `X by S`
+
+名前付き項目は、ケイパビリティを渡すことで 1 つのエフェクトの 2 つのハンドラを区別します。そうではなく、2 つの役割をどちらも*名前で*提供し、`with` の内側で呼ばれるすべての関数へ届けたい場合は、*ラベル*を宣言します。ラベルは、別のエフェクトと同じ操作を持つエフェクトです（`[effect.label]`）。
+
+```emel
+import Std.Console.{Console, SystemConsole}
+
+effect AuditLog of Console
+
+handler Prefixed(prefix: String): Console {
+  init(prefix: String) {
+    Self(prefix:)
+  }
+
+  fn print_line(message) {
+    console <- Console
+    console.print_line("#{self.prefix}#{message}")
+  }
+
+  fn print_error_line(message) {
+    console <- Console
+    console.print_error_line("#{self.prefix}#{message}")
+  }
+}
+
+fn greet(name: String) -> () uses { Console } {
+  console <- Console
+  console.print_line("Hello, #{name}!")
+}
+
+fn sign_in(name: String) -> () uses { AuditLog, Console } {
+  audit <- AuditLog
+  audit.print_line("sign in: #{name}")
+  greet(name)
+  with Console by AuditLog { greet("auditor") }
+}
+
+fn main() {
+  with SystemConsole, AuditLog by Prefixed(prefix: "[audit] ") {
+    sign_in("Ada")
+  }
+  with SystemConsole, AuditLog by Console {
+    sign_in("Bob")
+  }
+}
+```
+
+```console
+$ emela run
+[audit] sign in: Ada
+Hello, Ada!
+[audit] Hello, auditor!
+sign in: Bob
+Hello, Bob!
+Hello, auditor!
+```
+
+- `effect AuditLog of Console` は、`Console` を*基底エフェクト*とするラベル `AuditLog` を宣言します。操作は `Console` のものと同じですが、`R` では両者が区別されるため、`sign_in` の型を見れば、コンソールだけでなく監査ログにも書き込むことが分かります。
+- 項目 `X by S` は、*供給元* `S` が表すハンドラによって、エフェクトまたはラベル `X` を名前で提供します。供給元には次のものを書けます。
+  - 開くハンドラまたはハンドラメンバ（`Prefixed(prefix: "[audit] ")`）。書き方は `with` の項目と同じで、`init` と `release` も通常どおり実行されます。
+  - すでに提供されている別のエフェクトまたはラベル。`AuditLog by Console` は監査ログを通常のコンソールへ流し、`Console by AuditLog` は `greet` のように `Console` しか知らないコードに監査ログを使わせます。
+  - ケイパビリティ。`log: use Console` があれば、`with Console by log { greet("Ada") }` はケイパビリティを名前による提供に戻します。`log = Console` の逆にあたります。
+- `X by S` が提供するのは `X` だけです。ハンドラが他のエフェクトも実装していても、それらは提供しません。名前に束縛すること（`x = AuditLog by ...`）も、`layer` に並べることもできません。
+- 供給元が要求するものは、同じ `with` の他の項目が満たせます。`Prefixed` 自身は `Console` を要求し、ここでは `SystemConsole` がそれを提供しています。
+- 提供されていないラベルは、他のエフェクトと同じくエラーになります（E4301）。自動的に基底エフェクトへ切り替わることはないため、監査ログが気付かないうちに通常の出力へ混ざることはありません。
+- ラベルはハンドラの実装対象にもケイパビリティの型にもなりません。ハンドラが実装するのは `AuditLog` ではなく `Console` であり（E4003）、パラメータの型は `use Console` と書きます（E2106）。`with audit = AuditLog` は、`AuditLog` を提供しているケイパビリティを `use Console` 型で束縛します。
+- 基底エフェクトにできるのは Emela で宣言されたエフェクトで、型引数はすべて書きます（`effect Hits of State[Int]`）。ラベル、ホストエフェクト、`Tasks` のような組み込みエフェクトは基底エフェクトにできません（E4201）。
 
 ## ケイパビリティが漏洩できない理由
 
@@ -337,8 +458,9 @@ error[E4405]: capability `log` leaves the `with` that made it
 - `effect` は操作（任意で `fails` を持ち、`uses` は持てない）と任意のハンドラメンバを宣言します。`handler Name(fields): Effect` がそれらを通常の `fn` で実装し（`suspend fn` 操作も同様）、その要件は `init`、`release`、および操作本体から推論されます。ホストに到達するハンドラは `R` に `Io` を残します。
 - `with` や `layer` の項目のうち、初期化・実行・リソース確保を行うものには括弧を付け（`AppLogger()`、`Platform()`、`Vault.Open(...)`）、操作と内部ハンドラのみを持つ状態なしハンドラ（`SystemConsole`、`MemoryStore`）には付けません。
 - 可変な状態は `State[S]` に置き、`with State(initial)` または `with st = State(initial)` で開きます。状態を持つハンドラやテストハンドラは `State[S]` を要件とします。
-- 名前付き `with` 項目（`with x = H`）は `use E` 型のケイパビリティ値を束縛し、`E` を名前では提供しません。ケイパビリティは関数に渡したり、狭めたり（`use E1 + E2` から `use E1`）、ハンドラメンバ経由で開いたり（`x = E.M(...)`）、ハンドラの `init` に渡したり（`with` の `R` に `captures(H)` として入る）できます。
+- 名前付き `with` 項目（`with x = H`）は `use E` 型のケイパビリティ値を束縛し、`E` を名前では提供しません。`with x = E` はすでに `E` を提供しているケイパビリティを束縛し、引数に書いたエフェクトエイリアスは 1 回の呼び出しについて同じことをします。ケイパビリティは関数に渡したり、狭めたり（`use E1 + E2` から `use E1`）、ハンドラメンバ経由で開いたり（`x = E.M(...)`）、ハンドラの `init` に渡したり（`with` の `R` に `captures(H)` として入る）できます。
 - `layer` はハンドラ、ハンドラメンバ、他のレイヤを束ね、パラメータ（`use E` ケイパビリティを含む）も取れます。初期化順は項目の要件に従い、`with` の後ろに並べた項目はレイヤ内のハンドラを上書きします。
+- ラベル（`effect L of E`）は、エフェクトの 2 つ目の役割に `R` の中で独自の名前を与えます。`X by S` は、ハンドラ、別のエフェクトやラベル、またはケイパビリティを供給元として、エフェクトやラベルを名前で提供します。
 - ケイパビリティは、直接・データ構造内・エラー内・クロージャのキャプチャのいずれであっても、自分を作った `with` の外へ漏洩できません。
 
 第 11 章ではハンドラのライフサイクル全体を掘り下げ、`init` と `release` があらゆる終了経路で確定的なリソース解放をどのように保証するかを見ていきます。

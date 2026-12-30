@@ -150,7 +150,7 @@ Account(id: "u1", name: "Ada")
 - `sign_up` takes no handler arguments or configuration records; its signature lists only the effects it needs (`uses { Accounts, Notifier }`), and wiring happens at the boundary (`layer App`, a parameterized `layer AppLive(db_url: String)` that passes configuration or capabilities to its handlers and handler members, or a test `layer` under `test/`).
 - Each handler's own requirements (`State[Map[String, Account]]`, `Console`) stay hidden from `sign_up` and surface only where the handler is placed in a `with`.
 
-Keeping each effect focused on one role (`Accounts` separate from `Notifier`) lets every function's `uses` list show precisely what it can touch, and lets tests replace one handler without touching the rest. When two roles happen to share the same operations — such as an audit log and a regular console — declare a separate `effect` for the second role and write a small forwarding handler (either calling the other effect by name or delegating to a capability field as below), rather than reusing one effect for two meanings.
+Keeping each effect focused on one role (`Accounts` separate from `Notifier`) lets every function's `uses` list show precisely what it can touch, and lets tests replace one handler without touching the rest. When two roles share the same operations — such as an audit log and a regular console — declare a label for the second role (`effect AuditLog of Console`) rather than reusing one effect for two meanings. The type of a function then says which role it uses, any handler of `Console` can serve either, and the wiring is decided at the boundary with `X by S` (`with SystemConsole, AuditLog by FileLog`, or `AuditLog by Console` to merge them; chapter 10). Declare a separate `effect` instead when the operations of the two roles should be able to change apart from each other.
 
 ## Delegating to a capability held in a field
 
@@ -228,6 +228,7 @@ Reads(count: 2)
 - `fn put by self.inner.put` delegates `put` directly to the capability operation `self.inner.put` without repeating the parameters or body (`[effect.handler]`). The same `fn name by e` shorthand works for `suspend fn` operations as well (still written `fn`, never `suspend fn`, chapter 10) and for functions in an `impl` (`fn encode by self.inner.encode`, chapter 9), forwarding to a capability operation, a method reference, or a function value.
 - Calling `self.inner.get(key)` or delegating with `by self.inner.put` does *not* add `Store` to `requires(CountingStore)`. Instead, because `raw` is passed to `init`, `raw` enters `captures(CountingStore)` and remains in the `R` of `with CountingStore(inner: raw)` (`[type.rules]`, `[effect.handler]`). The compiler therefore knows that `raw` belongs to an enclosing `with` that outlives `CountingStore`, and still tracks whether `raw` may suspend (or whether `R` is `Pure`) at the `with`.
 - `raw` is a named item, so it provides nothing by name; `CountingStore` is the only unnamed provider of `Store` inside its body, so `load_pair` is guaranteed to go through the counter. Several wrappers can be stacked (`with a = MemoryStore { with b = CachingStore(inner: a) { with CountingStore(inner: b) { ... } } }`) without ambiguity.
+- To wrap a `Store` that the caller already provides by name, bind it first: `with inner = Store { with CountingStore(inner:) { ... } }` (chapter 10). The function around it then has `Store` in its `uses`, and only the code inside goes through the counter.
 
 When a handler instead owns a sub-resource for its lifetime (like `RepoHandler` leasing a connection in chapter 11), `init` opens the handler member (`Pool.Lease(...)`) and stores the capability in a field; again, calling operations on `self.conn` adds no extra requirement and the sub-resource is released automatically after the wrapper's `release`.
 
@@ -238,7 +239,7 @@ When a handler instead owns a sub-resource for its lifetime (like `RepoHandler` 
 | Protect a value's invariants or hide its fields | `pub opaque type` / `pub opaque enum` |
 | One canonical operation per data type, checked statically | `trait` and `impl` |
 | Swappable behavior, I/O, or test handlers | `effect` and `handler`, wired with `layer` and `with` |
-| Two roles with similar operations wired by name | Separate `effect` + forwarding `handler` |
+| Two roles with the same operations, wired by name | Label (`effect L of E`), provided with `L by S` |
 | Two instances passed explicitly, or wrapping one handler around another | Named `with` item + capability parameter or field (`use E`) |
 | Scoped resource acquired and released deterministically | Handler with `init` and `release`, or handler member |
 

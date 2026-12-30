@@ -16,6 +16,8 @@ Emela は 3 つのターゲットに出力できます。`emela build`・`emela 
 
 Tier 2 ターゲットも Tier 1 と同じ仕様に従い、同じテストスイートを通過します。違いは新機能の対応が Tier 1 より遅れる場合がある点だけです（`[target]`）。またネイティブターゲットはコンパイラを動かしているマシン向けの実行ファイルのみを生成し、クロスコンパイルは行いません（`[target.native]`）。
 
+コンパイラ自体は macOS（arm64）、glibc を持つ Linux（x86_64）、Windows（x86_64）向けにリリースされています。どの環境でもすべてのコマンドと JS・WASM ターゲットがサポートされ、Windows で使えないのはネイティブターゲットだけです（`[target]`）。
+
 ```emel
 import Std.Console.{Console}
 import Std.Platform.{Platform}
@@ -117,7 +119,7 @@ JS の数値、WebAssembly の線形メモリ、C のマシン型の違いを超
 `emela build --target native` は C11 + POSIX.1-2008 のソースコードを出力し、そのマシンの C コンパイラを 1 回呼び出して `target/emela/native/main` と `emela.h` を生成します（`[target.native.output]`、`[target.native.cc]`）。
 
 - **C コンパイラとフラグの指定。** 既定では `PATH` 上の `cc` を呼び出します。環境変数 `EMELA_CC` で別のコンパイラを指定できます（GCC と Clang に対応。`EMELA_CC` は単一の実行ファイル名として扱われ、空白では分割されません）。追加のフラグは `EMELA_CC_ARGS` に空白区切りで渡します。コマンドライン末尾（全ソースファイルの後）に付加されるため、`-O2` による上書きや `-l<ライブラリ>` のリンクに使えます。
-- **`EMELA_CC_ARGS` の注意点。** 末尾に付加されたフラグはそれ以前のフラグより優先されます。算術や浮動小数点の丸め（融合積和の許可など）、あるいはリンクの振る舞いを変えるフラグを渡すと、他ターゲットと異なる結果になったり異常終了したりすることがあり、そのような実行ファイルには `[target]` の同一性保証は適用されません（`[target.native.cc]`）。
+- **`EMELA_CC_ARGS` の注意点。** 末尾に付加されたフラグはそれ以前のフラグより優先されます。算術や浮動小数点の丸め（融合積和の許可など）、あるいはリンクの振る舞いを変えるフラグを渡すと、他ターゲットと異なる結果になったり異常終了したりすることがあり、そのような実行ファイルには `[target]` の同一性保証は適用されません（`[target.native.cc]`）。出力された C をビルドツールがそのような独自のフラグでコンパイルした場合も同様です（`[cmd.compiler]`）。
 - **イベントループと OS の扱い。** 非同期のホスト呼び出しはランタイム自身のイベントループで処理され（`[target.native.event-loop]`）、登録されたタイマー（`em_after`）、ファイル記述子（`em_on_readable`・`em_on_writable`）、他スレッドからの完了通知を待ち受けます。実行ファイルは `SIGPIPE` を無視し、閉じられた標準出力への書き込みはきれいにアンワインドして終了コード `141` で終了、閉じられた標準エラーへの書き込みは破棄して続行します（`[target.native.run]`）。
 - **リーク検査。** ネイティブランタイムは参照カウントでメモリを管理しているため、環境変数 `EMELA_LEAK_CHECK` に空でない値を設定すると終了時に未解放の確保領域が残っていないか検査します。残っていれば標準エラーに `emela: leak check: <件数> allocations are still live` を出力して終了コード `99` で終了します（`[target.native.run]`）。
 
@@ -135,7 +137,7 @@ JS の数値、WebAssembly の線形メモリ、C のマシン型の違いを超
 
 ## 各ターゲットでまだサポートされていない機能
 
-ターゲット固有の対応状況は、エントリポイント（`main`、テスト、またはライブラリの公開関数）から*到達可能*なコードだけに対して検査されます（`[ext.decl]`）。そのため、WASM やネイティブのビルドでも、`Http.send` のような未対応の操作を実際に呼ばない限り `with Platform()` と書いてビルドできます。
+ターゲット固有の対応状況は、エントリポイント（`emela build` と `emela run` では `main` と `@export` 関数、`emela test` ではテスト関数、ライブラリ専用プロジェクトでは公開関数）から*到達可能*なコードだけに対して検査されます（`[ext.decl]`）。そのため、WASM やネイティブのビルドでも、`Http.send` のような未対応の操作を実際に呼ばない限り `with Platform()` と書いてビルドできます。
 
 | 機能 | `js` | `wasm` | `native` |
 |---|---|---|---|
@@ -143,6 +145,7 @@ JS の数値、WebAssembly の線形メモリ、C のマシン型の違いを超
 | `SystemConsole`、`SystemStdout`、`SystemStderr`、`SystemArgs`、`SystemEnv`、`SystemRandom`、`SystemClock.now` | 対応 | 対応 | 対応 |
 | `SystemClock.sleep` | 対応 | 未対応 | 対応 |
 | `SystemStdin`、`Std.FileSystem` | 対応 | 未対応 | 対応 |
+| `SystemCommand`（他のプログラムの実行） | 対応（Windows では `run` が `CommandFailure` で失敗する） | 利用不可（WASI 0.3 はプログラムを起動できない） | 対応 |
 | `SystemTcp`（`connect`・`read`・`write`・`close`） | 対応 | 対応 | 対応 |
 | `SystemTcp.upgrade_tls` | 対応 | 対応（同梱 TLS） | 未対応 |
 | `SystemHttp`（HTTP クライアント） | 対応 | 未対応 | 未対応 |

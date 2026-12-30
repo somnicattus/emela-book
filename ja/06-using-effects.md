@@ -108,7 +108,7 @@ with (
 標準ライブラリには、プラットフォームの各エフェクトに対して、エフェクト名の前に `System` を付けたハンドラ（`SystemConsole`、`SystemClock`、`SystemRandom` など）が用意されています（`[lib.layers]`）。これらを束ねた 2 つの*レイヤ*があります。
 
 - `Platform`（`Std.Platform` 内）：どのホストにも存在するハンドラ（Console、Clock、Random、Http）をまとめたもの。
-- `Process`（`Std.Process` 内）：`Platform()` に加え、プロセスを必要とするハンドラ（引数、標準入出力、環境変数、ファイル、TCP）をまとめたもの。
+- `Process`（`Std.Process` 内）：`Platform()` に加え、プロセスを必要とするハンドラ（引数、標準入出力、環境変数、ファイル、TCP、他のプログラムの実行 `Std.Command`）をまとめたもの。
 
 そのため `main` は通常 `with Platform() { ... }` と書き、ファイルや引数を扱うときは `with Process() { ... }` と書きます。レイヤや、初期化・リソース確保を行うハンドラは括弧を付けて書き（`Platform()`、`Process()`、あるいは第 10 章の `AppLive(url:)` のように引数付き）、操作だけを持つ状態なしのハンドラ（`SystemConsole`、`TestConsole`）は括弧なしで書きます（`[effect.with]`）。
 

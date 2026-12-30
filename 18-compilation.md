@@ -84,7 +84,7 @@ Emela keeps recoverable errors (`fail`) and unrecoverable defects (`panic`, divi
   - **Borrowing, reuse, and in-place mutation:** LIR runs borrow and escape analyses to omit redundant `dup`/`drop` pairs. When a value's reference count is `1` (uniquely owned):
     - `Array.set` writes in place instead of allocating a copy (`[target.impl-hint]`);
     - a reuse pass moves fields out of a uniquely owned matched value and writes the next constructor of the same size directly into its cell;
-    - on native, `String.append` followed by dropping the left string grows the buffer geometrically in place.
+    - a `String.append` or an interpolation whose first piece is not used afterwards grows the buffer of that piece in place, geometrically, so a loop that adds to the end of an accumulator (`"#{acc}#{x}"`) takes linear time.
   - **Unboxed aggregates:** records and tuples whose leaves are all scalars are held by value across locals and parameters, and boxed on the heap only when stored in a polymorphic or reference slot (such as a `List` element, enum payload, or closure capture).
 
 ## The shared runtime written in Emela (`Rootstock`)

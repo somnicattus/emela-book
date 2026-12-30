@@ -108,7 +108,7 @@ with (
 The standard library has a handler for each effect of the platform, named after the effect with `System` in front: `SystemConsole`, `SystemClock`, `SystemRandom`, and so on (`[lib.layers]`). Two *layers* bundle them:
 
 - `Platform` (in `Std.Platform`) has the handlers that every host has: Console, Clock, Random and Http.
-- `Process` (in `Std.Process`) has `Platform()` and the handlers that need a process: its arguments, standard input and output, environment variables, files and TCP.
+- `Process` (in `Std.Process`) has `Platform()` and the handlers that need a process: its arguments, standard input and output, environment variables, files, TCP, and running other programs (`Std.Command`).
 
 So `main` is usually `with Platform() { ... }`, or `with Process() { ... }` when it reads files or arguments. Layers — and handlers that initialize state or open a resource — are written with parentheses (`Platform()`, `Process()`, or with arguments such as `AppLive(url:)` in chapter 10), while stateless handlers with only operations (`SystemConsole`, `TestConsole`) are written without them (`[effect.with]`).
 

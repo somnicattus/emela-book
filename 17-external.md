@@ -32,7 +32,7 @@ suspend fn host_sleep(ms: Int) -> ()
 - **Two argument forms.**
   - `(language, "name")` refers to a host symbol directly: on JS, a dot-separated path from `globalThis` (`"Math.sin"` → `globalThis.Math.sin`, `[target.js.external]`); on C, a symbol resolved at link time (`"sin"`).
   - `(language, "file", "name")` refers to a companion file (or JS module specifier such as `"node:fs"`): a path starting with `./` or `../` is resolved relative to the `.emel` file containing the declaration. On JS, companion files under the source root are copied into the output directory (`emela_project/`, `emela_pomes/...`); on native, the `.c` file is compiled and linked alongside the emitted C (`[target.native.cc]`).
-- **Reachability checking.** Missing an annotation for the active build target is a compile error (E5001) only if the function is *reachable* from the entry point (`main`, tests, or public functions of a library) during `emela build`, `run`, or `test`. `emela check` and the language server do not choose a target and do not run this check.
+- **Reachability checking.** Missing an annotation for the active build target is a compile error (E5001) only if the function is *reachable* from the entry point: `main` and the `@export` functions for `emela build` and `emela run`, the test functions for `emela test`, or public functions in a library-only project. `emela check` and the language server do not choose a target and do not run this check.
 
 ### `pure fn`: external functions without host side effects
 

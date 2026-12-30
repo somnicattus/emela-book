@@ -246,6 +246,38 @@ A local function follows the rules of a top-level one: its parameter types are w
 - Two local functions cannot call each other, because each is visible only from its own declaration on.
 - It is not found by a method call.
 
+## Experimental: markup
+
+When the experimental feature `markup` is enabled (`[intro.experimental]`, `[fn.markup]`), a file with the extension `.emelx` can write a tree of calls as markup. It is not tied to HTML: an *element* is a call of the function that its tag names, and nothing else.
+
+```emelx
+fn text(value: String) -> String {
+  value
+}
+
+fn p(class: fn() -> String, children: List[fn() -> String]) -> String {
+  "<p class=\"#{class()}\">#{String.concat(List.map(children, |child| child()))}</p>"
+}
+
+fn greeting(user: String) -> String {
+  <p class="note">Hello, #{user}!</p>
+}
+```
+
+`greeting` means the same as this call, in which every attribute and child is wrapped in a function without parameters:
+
+```emel
+fn greeting(user: String) -> String {
+  p(class: || "note", children: [|| text("Hello, #{user}!")])
+}
+```
+
+- An attribute is a named argument. `class="note"` passes `|| "note"`, `count={n + 1}` passes `|| n + 1`, and an attribute without a value, `count`, is short for one whose value is the variable `count`.
+- Children are passed as the list `children`, in order: an element `<g />` becomes `|| g()`, a hole `{e}` becomes `|| e`, and text becomes `|| text("...")`, with the function `text` that is in scope. `<f />` passes no `children`, and `<>...</>` calls the function `fragment`.
+- In text, white space that contains a line break is removed at both ends and becomes one space inside it.
+- Tags and attributes are lower-case names, so an attribute has no `-` in its name and is not a reserved word: a parameter `type_` is written `type_="text"`.
+- Types, errors and effects are those of the calls. A misspelled attribute is an unknown argument name, and a missing one is a missing argument.
+
 ## Summary
 
 - A function name without a call, a constructor, or `|params| body` is a function value.

@@ -208,7 +208,7 @@ error[E4301]: effect `Console` is not provided in `main`
 1 error
 ```
 
-Move `SystemConsole` outside `Tasks()` (or before `tasks = Tasks()` in the same `with`) so that the handler outlives every task in the group.
+Move `SystemConsole` outside `Tasks()` so that the handler outlives every task in the group. It can also be listed in the same `with` as the group: an item without a name reaches the tasks wherever it is written there (`with SystemConsole, tasks = Tasks()`), while the capability of a named item can be used by the tasks only when the item is written *before* the group.
 
 ## Combinators
 
@@ -257,6 +257,8 @@ $ emela run
 
 Because `Task.timeout` measures time in a sibling task on `Clock`, time does not run out while `f` executes a computation that never waits (`[task.combinators]`): if `f` ends without waiting, `timeout` returns its result even after `ms` milliseconds have passed, and if it loops forever without waiting, `timeout` never returns. Under `TestClock`, `timeout` runs in virtual time and finishes immediately as long as `f` waits on the clock (a task that repeatedly calls `clock.sleep(0)` never lets virtual time advance, so it never times out either).
 
+`Task.race` does not undo what the losing tasks have already done. In `Task.race([|| a.take(), || b.take()])` with one value in each of the two `Queue`s, both values are taken, and the one of the losing task is lost (`[task.combinators]`). To wait for the first of several sources without losing anything, put the values of all of them into one `Queue`, as the variants of an `enum`.
+
 ## `Task.Background`
 
 When you want to launch work whose results are not awaited, such as audit logging or background cleanup, use `Task.Background` (`[task.background]`):
@@ -266,7 +268,7 @@ When you want to launch work whose results are not awaited, such as audit loggin
 - Unlike `Tasks()`, a background never closes: `bg.start(f)` is allowed anywhere its capability is in scope (in the body, even after another task has failed, and in later items of the same `with` up to the end of their releases), and never produces a defect.
 - When the body ends (normally or with an error), `Background` does *not* interrupt its tasks: its `release` waits until all of them finish.
 - If a background task fails, its siblings and the body keep running; instead, `on_failure: fn(Cause[E]) -> () uses { R }` is called in that task after it unwinds. `on_failure` must have an empty `E`, and a defect in `on_failure` is treated like a defect in a `release`.
-- Only an interruption of the `Task.Background` `with` itself from outside interrupts its tasks (in which case `on_failure` is not called).
+- Its tasks are interrupted in only two cases: when the `with` of the `Task.Background` is itself interrupted from outside, and when that `with` is exhausted (below). `on_failure` is not called for an interruption.
 
 ## `Exit.attempt` and `Cause`
 
@@ -340,7 +342,7 @@ Emela draws a sharp line between *closing* code that is no longer needed and *ex
 
 ### Interruption (closing)
 
-There is no function that interrupts a single task by handle. Interruption comes only from structure: the body of `Tasks()` ending, a sibling in `Tasks()` failing, a `Generator` closing (chapter 12), an exhausted `with` closing its contents (below), or an enclosing `with` being interrupted. To stop one task on command, start it in its own `Tasks()` and end that `with`, or close a `Queue` as a stop signal.
+There is no function that interrupts a single task by handle. Interruption comes only from structure: the body of `Tasks()` ending, a task of a `Tasks()` failing (which interrupts its siblings and the body), a `Generator` closing (chapter 12), an exhausted `with` closing its contents (below), or an enclosing `with` being interrupted. To stop one task on command, start it in its own `Tasks()` and end that `with`, or close a `Queue` as a stop signal.
 
 - Interruption takes effect at the target task's next suspension point. A wait that has already been answered returns its result first, so a value taken from a `Queue`, an accepted `offer`, or permits of a `Semaphore` are never lost.
 - From that point, the task unwinds, running every `release` from the inside out.
@@ -377,9 +379,9 @@ fn main() -> () fails QueueClosed {
 ```console
 $ emela run
 defect: deadlock
-  note: the body waits in `join`
-  note: a task waits in `take` of `a`
-  note: a task waits in `take` of `b`
+note: the body waits in `join`
+note: a task waits in `take` of `a`
+note: a task waits in `take` of `b`
 $ echo $?
 101
 ```

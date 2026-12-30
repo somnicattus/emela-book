@@ -33,8 +33,8 @@ In a function type `fn(A) -> B fails E uses { R }`, what an omitted `fails` or `
 | Position | Meaning when omitted |
 |---|---|
 | Inside a parameter type (`f: fn(A) -> B`, `fs: List[fn(A) -> B]`) | Any errors or effects (a hidden set variable that propagates to the caller) |
-| Return type, binding annotation, anonymous function parameter, `impl` or `handler` parameter | Inferred from the body or the declaration it implements |
-| Inside a declaration (`type`, `enum`, `error`, `handler`, `effect`, `trait`, `const`) | Empty (pure) |
+| Return type, binding annotation, anonymous function parameter, `fn` parameter in an `impl` or `handler` | Inferred from the body, from the type expected of the anonymous function, or from the declaration it implements |
+| Inside a declaration (`type`, `enum`, `error`, `handler`, `effect`, `trait`, `const`, and the parameters of an `init` or a `layer`) | Empty (pure) |
 
 This split lets higher-order functions like `List.map` accept both pure and effectful callbacks without extra syntax, while preventing data structures and effect operations from hiding effects. To store an effectful function in a `type`, expose its error and effect sets as type parameters:
 
@@ -94,6 +94,8 @@ fn run[R](f: fn() -> () uses { Logger, R }) -> () uses { R } {
 }
 ```
 
+A set can also have more than one set type parameter, as in `fails E1 | E2` or `uses { Logger, Q, R }`. An error or effect that is not written out then goes into one of them: the one that another argument already put it into, or else the first in the order of declaration whose constraints allow it. Parameters that have to be `Immediate` are considered after the others, and those that have to be `Pure` last (`[type.rules]`).
+
 ## Containment of `E` and `R`
 
 In the `Endpoint` example above, `pure_echo` (with empty `E` and `R`) is placed into `Endpoint[BadInput, Console]` alongside `logged_echo`. That works because of *containment* (`[type.rules]`):
@@ -122,6 +124,7 @@ Two built-in constraints restrict what an effect set `R` may contain (`[type.eff
 Capabilities (`use E`) and capability-bound types (`type Handle uses Files`, `Task[A] uses Tasks`) carry hidden capability sets in their types (`[type.rules]`, `[effect.escape]`):
 
 - Calling an operation on a capability adds *that capability*, not the effect name `E`, to `R`. A capability is never widened to its effect name, so only the specific `with` that created it can remove it from `R`.
+- An item `x = E` (chapter 10) gives a capability that already exists a second *identity*, `x`. The types track identities, so `x` obeys the same rule as a capability made by that `with`: its calls add `x` to `R`, that `with` removes it, and `x` cannot leave the `with`, although the handler behind it lives longer.
 - Returning a capability (such as `use Yield` from chapter 12), returning a capability-bound value like `Task[A]`, returning a closure that captures one, or raising an error whose field holds one out of its `with` does not compile:
 
 ```emel

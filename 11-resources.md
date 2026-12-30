@@ -123,7 +123,7 @@ If cleanup calls something that can fail, handle the error inside `release` with
 A `with` with several items (`with H1, ..., Hn { body }`) runs in four steps (`[dyn.with]`):
 
 1. Evaluate the arguments of `H(arguments)` and parameterized layers `L(arguments)` from left to right outside the `with`, before any `init` runs (for a parameterized layer, its arguments are evaluated once when at least one expanded item is not overridden, and then the pure argument expressions of its items are evaluated). Effects provided by items of this `with` are not in scope for the arguments. If an unnamed item is overridden by a later item for the same effect, its arguments are still type-checked but are not evaluated, and its `init` never runs (`[effect.with]`).
-2. Sort the items by their requirements and run each `init` once. Any unnamed item whose effect satisfies `requires(H)` of another item in the same `with` initializes first, keeping the written order where requirements do not constrain it (named items provide nothing by name, so they do not satisfy requirements, and capabilities passed via `captures(H)` come from outside the `with` and do not affect initialization order). A handler member item (`E.M(...)` or `c.M(...)`, with or without `x =`, or inside a `layer`) is ordered only by `E` or `c`, not by the inner handler's requirements.
+2. Sort the items by their requirements and run each `init` once. Any unnamed item whose effect satisfies `requires(H)` of another item in the same `with` initializes first, keeping the written order where requirements do not constrain it (named items provide nothing by name, so they do not satisfy requirements, and capabilities passed via `captures(H)` come from outside the `with` and do not affect initialization order). A handler member item (`E.M(...)` or `c.M(...)`, with or without `x =`, or inside a `layer`) is ordered only by `E` or `c`, not by the inner handler's requirements. An item that binds an effect (`x = E`) or provides one from another effect or label (`X by Y`, chapter 10) comes after the item that provides that effect; it has no `init` of its own, and nothing to release.
 3. Evaluate the body.
 4. Run the `release`s in the reverse order of initialization, then return the outcome of the body (value, error, defect, or interruption).
 
@@ -309,6 +309,39 @@ The lifetime of `Lease` is tied to `RepoHandler`:
 - Calling `self.conn.exec(...)` inside `RepoHandler` does not add `Conn` to `requires(RepoHandler)`; `RepoHandler` requires only `Pool` (and `Console`), because `conn` lives as long as `RepoHandler` does (`[effect.use]`).
 - If `RepoHandler`'s `init` fails partway through after opening some sub-handlers, those sub-handlers are released in reverse order before the error propagates.
 - A sub-handler opened through an inner `with` inside `init` cannot outlive that inner `with` and cannot be stored in `Self(...)`; it is released when that inner `with` ends.
+
+## Experimental: `dyn handler`
+
+The specification has an experimental second form for a handler with a lifetime (`dyn-handler`, `[intro.experimental]`, `[effect.dyn-handler]`). It has no fields, no `init` and no `Self(...)`: one block sets the resource up, hands over the operations with `provide`, and says how to release it. `FakeSession` from the start of this chapter would be written:
+
+```emel
+dyn handler FakeSession(name: String) -> Session {
+  with console = Console {
+    console.print_line("init #{name}")
+    provide {
+      fn query(sql) {
+        console.print_line("#{name}: #{sql}")
+        if sql == "BAD" { fail Broken }
+        "ok"
+      }
+
+      release {
+        console.print_line("release #{name}")
+      }
+    }
+  }
+}
+```
+
+It is opened as before, `with FakeSession(name: "s1") { ... }`, and prints the same. (At the time of writing, the compiler does not implement this feature yet.)
+
+- Everything outside `provide` is the *setup*, which runs on entering the `with`. The body of the `with` runs at the `provide`, then its `release` block, and then the `release`s of the `with`s around the `provide`, from the inside out.
+- Every path through the setup ends with a `provide { ... }` or with an expression of type `Never` such as `fail` (E4019). The branches of an `if` or a `match` may each have their own `provide`, with different operations. When the setup ends without reaching one, no `release` block runs.
+- The operations and `release` *capture* the parameters and bindings of the setup, such as `name` and `console`, instead of reading fields of `self`.
+- For that reason the operations cannot use an effect by name from outside (E4301): the setup binds it first, as `with console = Console` does here. Effects provided by a `with` inside the operation itself, host effects, host kinds, and the module's `External` are the exceptions. A requirement is still satisfied where the handler is opened.
+- `fails` after the effects is optional, and is inferred from the setup when left out. `release` still cannot fail (E4007).
+- A `dyn handler` is always opened with parentheses, even without parameters. In this form, a plain `handler` is the *static* kind, without parameters, fields, `init` or `release`, and is opened without them. An effect can declare members of both kinds (`dyn handler Open(path: String) -> File fails IoError`, `handler ReadOnly: ReadFiles`).
+- Where the feature is enabled, an operation of a plain `handler` that uses another effect by name gets a warning (W4003). Once the feature is stable, handler fields, `init`, `release` in a `handler`, and `Self(...)` are to be deprecated and later removed. Until then, the form used in the rest of this book is the stable one.
 
 ## When `release` does not run
 

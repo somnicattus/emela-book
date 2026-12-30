@@ -16,6 +16,8 @@ Emela compiles to three targets, selected with `--target` on `emela build`, `eme
 
 A Tier 2 target obeys the same specification and passes the same test suite as Tier 1 targets; the difference is only that new features may arrive on Tier 2 later than on Tier 1 (`[target]`). The native target always builds for the machine that runs the compiler and does not cross-compile (`[target.native]`).
 
+The compiler itself is released for macOS on arm64, Linux on x86_64 with glibc, and Windows on x86_64. All of its commands and the JS and WASM targets are supported on each of them; only the native target is missing on Windows (`[target]`).
+
 ```emel
 import Std.Console.{Console}
 import Std.Platform.{Platform}
@@ -117,7 +119,7 @@ For concurrency, the JS target runs on the host's event loop (`[target.js.event-
 `emela build --target native` emits C11 + POSIX.1-2008 source and invokes the local C compiler once to build and link `target/emela/native/main` along with `emela.h` (`[target.native.output]`, `[target.native.cc]`):
 
 - **Choosing the C compiler and flags.** By default Emela runs `cc` from `PATH`. Set `EMELA_CC` to select a different compiler executable (GCC and Clang are supported; `EMELA_CC` names only the executable and is not split on spaces). Set `EMELA_CC_ARGS` to pass extra whitespace-separated flags at the end of the compiler command line — for example `-O2` or `-l<lib>` to link a system library.
-- **Caveat on `EMELA_CC_ARGS`.** Because flags in `EMELA_CC_ARGS` are appended at the end, they override earlier flags. A flag that alters arithmetic, floating-point rounding (such as enabling fused multiply-add contraction), or linkage can cause the executable to disagree with the other targets or fail abnormally; the cross-target equivalence guarantee of `[target]` does not apply when such flags are used (`[target.native.cc]`).
+- **Caveat on `EMELA_CC_ARGS`.** Because flags in `EMELA_CC_ARGS` are appended at the end, they override earlier flags. A flag that alters arithmetic, floating-point rounding (such as enabling fused multiply-add contraction), or linkage can cause the executable to disagree with the other targets or fail abnormally; the cross-target equivalence guarantee of `[target]` does not apply when such flags are used (`[target.native.cc]`), nor when a build tool compiles the emitted C with such flags of its own (`[cmd.compiler]`).
 - **Event loop and OS behavior.** Asynchronous host calls run on the runtime's own event loop (`[target.native.event-loop]`), which waits on registered timers (`em_after`), file descriptors (`em_on_readable`, `em_on_writable`), and completions arriving from other threads. The executable ignores `SIGPIPE`: writing to a closed standard output unwinds cleanly and exits with `141`, while writing to a closed standard error is discarded (`[target.native.run]`).
 - **Leak checking.** Because the native runtime manages memory with reference counting, setting `EMELA_LEAK_CHECK` to any non-empty value checks at process exit whether any heap allocations remain live; if so, it prints `emela: leak check: <count> allocations are still live` to standard error and exits with status `99` (`[target.native.run]`).
 
@@ -135,7 +137,7 @@ On all three targets, `TestClock` sleepers advance virtual time before global ex
 
 ## What each target does not support yet
 
-Only code *reachable* from the entry point (`main`, tests, or public functions of a library) is checked for target-specific support (`[ext.decl]`). Writing `with Platform()` in a WASM or native build succeeds as long as unreachable operations such as `Http.send` are not called.
+Only code *reachable* from the entry point (`main` and the `@export` functions for `emela build` and `emela run`, the test functions for `emela test`, or public functions in a library-only project) is checked for target-specific support (`[ext.decl]`). Writing `with Platform()` in a WASM or native build succeeds as long as unreachable operations such as `Http.send` are not called.
 
 | Feature | `js` | `wasm` | `native` |
 |---|---|---|---|
@@ -143,6 +145,7 @@ Only code *reachable* from the entry point (`main`, tests, or public functions o
 | `SystemConsole`, `SystemStdout`, `SystemStderr`, `SystemArgs`, `SystemEnv`, `SystemRandom`, `SystemClock.now` | Supported | Supported | Supported |
 | `SystemClock.sleep` | Supported | Not yet | Supported |
 | `SystemStdin`, `Std.FileSystem` | Supported | Not yet | Supported |
+| `SystemCommand` (running other programs) | Supported (on Windows, `run` fails with `CommandFailure`) | Not available (WASI 0.3 cannot start a program) | Supported |
 | `SystemTcp` (`connect`, `read`, `write`, `close`) | Supported | Supported | Supported |
 | `SystemTcp.upgrade_tls` | Supported | Supported (bundled TLS) | Not yet |
 | `SystemHttp` (HTTP client) | Supported | Not yet | Not yet |

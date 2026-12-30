@@ -22,21 +22,21 @@
 
 1. [データ](01-data.md)：基本型、`type`、`enum`、タプル、型パラメータ、`const`、`derive` の使い方。（`[data]`、`[trait.derive]`）
 2. [関数と式](02-functions.md)：`fn`、引数の名前、型パラメータ、ブロックと束縛、演算子、`if`、`match` とパターン、実験的機能 `ensure`。（`[fn.decl]`、`[fn.args]`、`[fn.block]`、`[fn.operator]`、`[fn.if]`、`[fn.match]`、`[fn.ensure]`）
-3. [値としての関数](03-functions-as-values.md)：関数を渡す、無名関数とそのキャプチャ、関数型、パイプ `|>`、メソッド呼び出し `x.f(a)`、ローカル関数。（`[fn.decl]`、`[type.fn]`、`[fn.pipe]`、`[type.rules]`、`[fn.local]`）
+3. [値としての関数](03-functions-as-values.md)：関数を渡す、無名関数とそのキャプチャ、関数型、パイプ `|>`、メソッド呼び出し `x.f(a)`、ローカル関数、実験的機能 `markup`。（`[fn.decl]`、`[type.fn]`、`[fn.pipe]`、`[type.rules]`、`[fn.local]`、`[fn.markup]`）
 4. [値を変えない繰り返し](04-repetition.md)：リストを走査する関数、`List.fold`、再帰、末尾呼び出しの保証、`loop` 式、リストの構築、イミュータビリティ。（`[fn.loop]`、`[api.list]`、`[dyn.memory]`）
 5. [エラー](05-errors.md)：`error`、`fail`、`fails` 節、`escape`、引数として渡す関数のエラー、`Option` とエラーの使い分け、`main` に到達したエラー、欠陥。（`[error]`、`[dyn.error]`、`[lib.api-rules]`）
 6. [エフェクトを使う](06-using-effects.md)：エフェクトエイリアス `x <- E` と操作、`uses`、`with`、ホストエフェクト `Io`、標準ライブラリのハンドラとレイヤ `Platform()`・`Process()`、ハンドラの差し替え、関数値のエフェクト、待機する呼び出し。（`[effect.use]`、`[effect.with]`、`[effect.host-access]`、`[lib.layers]`）
-7. [モジュールとパッケージ](07-modules.md)：モジュールとしてのファイル、`import`、`pub`、`opaque`、Pome、依存関係とロック、`@external` の許可、ライブラリのバージョン検査。（`[module]`、`[pome.overview]`、`[cmd.pome]`）
+7. [モジュールとパッケージ](07-modules.md)：モジュールとしてのファイル、`import`、`pub`、`opaque`、Pome、依存関係とロック、`@external` の許可、ライブラリのバージョン検査、公開シグネチャを調べる `emela lint`。（`[module]`、`[pome.overview]`、`[cmd.pome]`、`[cmd.lint]`）
 8. [テスト](08-testing.md)：`@test`、`assert` とそのレポート、失敗のテスト、`State` と組み合わせるテストハンドラ、仮想時刻、テストルート、`emela test`。（`[test]`、`[cmd.test]`、`[api.test-handlers]`）
 
 ### 第 II 部　基盤
 
 9. [トレイト](09-traits.md)：`trait`、`impl`、仮引数パターンと `by` による委譲、境界、`derive` の詳細。（`[trait]`）
-10. [エフェクトとハンドラを定義する](10-effects-and-handlers.md)：`effect`、フィールドと状態を持つ `handler`、`with` 項目の括弧、名前付き `with` 項目とケイパビリティ型 `use E`、`captures(H)`、ハンドラメンバ、パラメータとハンドラメンバを持つ `layer`、`Io` と `External`、`State`、ケイパビリティが漏洩できない理由。（`[effect]`、`[effect.layer]`、`[effect.host-access]`）
-11. [リソースのライフタイム](11-resources.md)：`init` と `release`、`with` のスコープ、失敗時の解放、解放の順序。（`[effect.handler]`、`[dyn.with]`、`[dyn.memory]`）
+10. [エフェクトとハンドラを定義する](10-effects-and-handlers.md)：`effect`、フィールドと状態を持つ `handler`、`with` 項目の括弧、名前付き `with` 項目とケイパビリティ型 `use E`、エフェクトの提供元を束縛する `x = E`、`captures(H)`、ハンドラメンバ、パラメータとハンドラメンバを持つ `layer`、ラベルと `X by S`、`Io` と `External`、`State`、ケイパビリティが漏洩できない理由。（`[effect]`、`[effect.layer]`、`[effect.label]`、`[effect.host-access]`）
+11. [リソースのライフタイム](11-resources.md)：`init` と `release`、`with` のスコープ、失敗時の解放、解放の順序、実験的機能 `dyn handler`。（`[effect.handler]`、`[effect.dyn-handler]`、`[dyn.with]`、`[dyn.memory]`）
 12. [ジェネレータと `for`](12-generators.md)：`for` と `break`、`Std.Seq`、`Yield` と `Generator`、`for` の展開、クローズと `release`、局所枯渇。（`[fn.loop]`、`[api.std.generator]`、`[api.std.seq]`、`[dyn.suspend]`）
 13. [中断と構造化並行性](13-concurrency.md)：`resume` のない `suspend fn` 操作、`Async` と `Immediate`、公平性のための自動 yield がない FIFO 順の協調ファイバ、`Tasks` と `Task.Background`、コンビネータ、`Exit.attempt` と `Cause`、割り込みと枯渇（`deadlock` とホスト未完了）、`Semaphore` と `Queue`。（`[effect.decl]`、`[effect.async]`、`[type.effect-bound]`、`[task]`、`[dyn.suspend]`）
-14. [合成による設計](14-composition.md)：`opaque` による内部表現の隠蔽、インターフェースとしてのトレイト、インターフェースとしてのエフェクトとその実装としてのハンドラ、名前付き項目や転送ハンドラによる役割の分離、パラメータ付きレイヤによる配線、フィールドに保持したケイパビリティへの `by` による委譲。
+14. [合成による設計](14-composition.md)：`opaque` による内部表現の隠蔽、インターフェースとしてのトレイト、インターフェースとしてのエフェクトとその実装としてのハンドラ、ラベルや名前付き項目による役割の分離、パラメータ付きレイヤによる配線、フィールドに保持したケイパビリティへの `by` による委譲。
 15. [型が排除するもの](15-what-types-rule-out.md)：`E` と `R`（`Io`・`Async`・`External`・ホスト種別を含む）が記録するもの、`E` と `R` の包含関係、`Immediate` と `Pure`、漏洩できないケイパビリティ（`captures(H)`）、網羅性。（`[type]`、`[effect.host-access]`、`[effect.host-kind]`）
 
 ### 第 III 部　ホストとターゲット
@@ -47,7 +47,7 @@
 
 ### 第 IV 部　ツール
 
-19. リファレンスとしてのコマンド（`emela compiler` を含む）、Pome、フォーマッタ、テストランナー、プロファイラ、言語サーバー。各ツールは第 I 部で最初に使う箇所でも紹介しています。（`[cmd]`、`[cmd.compiler]`、`[pome.overview]`、`[fmt]`、`[cmd.test]`、`[lsp]`）
+19. リファレンスとしてのコマンド（`emela lint` と `emela compiler` を含む）、Pome、フォーマッタ、テストランナー、プロファイラ、言語サーバー。各ツールは第 I 部で最初に使う箇所でも紹介しています。（`[cmd]`、`[cmd.lint]`、`[cmd.compiler]`、`[pome.overview]`、`[fmt]`、`[cmd.test]`、`[lsp]`）
 
 ### 付録
 

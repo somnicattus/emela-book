@@ -1,6 +1,6 @@
 # 10. Defining effects and handlers
 
-Chapter 6 used the effects and handlers of the standard library. This chapter shows how to declare your own: `effect` defines an interface of operations, `handler` implements them, capability values (`use E`) let you pass a specific handler explicitly without letting it outlive its `with`, handler members open scoped resources on demand, and `layer` bundles handlers and handler members together (`[effect]`).
+Chapter 6 used the effects and handlers of the standard library. This chapter shows how to declare your own: `effect` defines an interface of operations, `handler` implements them, capability values (`use E`) let you pass a specific handler explicitly without letting it outlive its `with`, handler members open scoped resources on demand, `layer` bundles handlers and handler members together, and labels tell two uses of one effect apart (`[effect]`).
 
 ## Declaring an effect and a handler
 
@@ -105,7 +105,7 @@ Some("Ada")
 
 - `State[S]` provides `get() -> S`, `set(value: S) -> ()`, and `update(f: fn(S) -> S) -> ()`. Because `f` in `update` is pure, `update` runs atomically even when tasks share the state (chapter 13).
 - `with State(initial) { body }` opens a `State[S]` by name (removing `State[S]` from `R`), and `with st = State(initial) { body }` binds it as a capability `use State[S]` (`[effect.state]`). The state ends when the `with` ends; if `body` fails with an error, the state is discarded and only the error propagates (to keep the state on failure, `escape` inside `body`).
-- Effects with different type arguments are distinct in `R`: `State[Int]` and `State[String]` do not collide. To keep two states of the same underlying type apart, open them as named items (`with hits = State(0), misses = State(0)`) or wrap them in distinct single-field types (`type Hits(n: Int)`, `type Misses(n: Int)`).
+- Effects with different type arguments are distinct in `R`: `State[Int]` and `State[String]` do not collide. To keep two states of the same underlying type apart, open them as named items (`with hits = State(0), misses = State(0)`), wrap them in distinct single-field types (`type Hits(n: Int)`, `type Misses(n: Int)`), or declare a label for each (below).
 
 ## Named `with` items and capability types `use E`
 
@@ -136,10 +136,7 @@ fn mirror(primary: use Logger, secondary: use Logger, msg: String) -> () {
 
 fn main() {
   with SystemConsole {
-    with (
-      app = PrefixLogger(prefix: "app"),
-      audit = PrefixLogger(prefix: "audit"),
-    ) {
+    with app = PrefixLogger(prefix: "app"), audit = PrefixLogger(prefix: "audit") {
       mirror(app, audit, "user signed in")
     }
   }
@@ -153,12 +150,70 @@ $ emela run
 ```
 
 - `app` and `audit` are *capabilities* (or *capability values*): values representing an initialized handler, with type `use Logger`. Operations are called on them directly (`primary.info(msg)`).
-- As in chapter 6, enclosing a `with` item list in parentheses (`with (item1, item2, ...) { ... }`) lets it span multiple lines with an optional trailing comma (`[effect.with]`).
+- As in chapter 6, a list of `with` items that does not fit on one line is enclosed in parentheses (`with (item1, item2, ...) { ... }`) and written with one item on each line and a trailing comma (`[effect.with]`, `[fmt.wrap]`).
 - A named item provides nothing by name: `with app = PrefixLogger(...)` makes `app` available through that binding, and does not provide `Logger` to `log <- Logger` or to requirements of other items in the same `with`. A named item is never overridden by a later item either.
 - A `layer` (below) cannot be bound as a named item (`with x = Platform()` does not compile).
-- `log <- Logger` is an *effect alias*, not a value: it can appear only as `log.op(...)` or `log.op`, and cannot be passed to a parameter of type `use Logger`.
+- `log <- Logger` is an *effect alias*, not a value: it can appear only as `log.op(...)` or `log.op`, and as an argument of a call (next section). Storing it, returning it, or binding it to another name does not compile (E4404).
 - `use E` is a type and can appear in parameters, fields, tuples, lists, and return types. A handler implementing several effects produces a value of type `use E1 + E2`, which can be passed where `use E1` is expected (narrowing to only the operations of `E1`). An unconstrained type parameter `[C]` accepts capability types directly; `use E` satisfies no trait, so two capabilities cannot be compared with `==`.
 - When a capability (or a value whose type contains one) is passed as an argument to a handler's `init`, that capability is recorded in `captures(H)` and stays in the `R` of the `with` that opens the handler (`[type.rules]`). Because `captures(H)` comes from outside the `with`, no item of the same `with` provides it, and the enclosing `with` still tracks its lifetime and whether it may suspend (chapters 14 and 15).
+
+### Binding the provider of an effect
+
+A function that uses an effect by name sometimes has to call one that takes a capability. A named item whose right side is an *effect* instead of a handler, `x = E`, binds the capability that already provides `E` by name (`[effect.with]`):
+
+```emel
+import Std.Console.{Console, SystemConsole}
+
+effect Logger {
+  fn info(msg: String) -> ()
+}
+
+handler ConsoleLogger: Logger {
+  fn info(msg) {
+    console <- Console
+    console.print_line(msg)
+  }
+}
+
+fn audit(log: use Logger, msg: String) -> () {
+  log.info("audit: #{msg}")
+}
+
+fn sign_in(user: String) -> () uses { Logger } {
+  with log = Logger {
+    log.info("#{user} signed in")
+    audit(log, user)
+  }
+}
+
+fn sign_out(user: String) -> () uses { Logger } {
+  log <- Logger
+  log.info("#{user} signed out")
+  audit(log, user)
+}
+
+fn main() {
+  with SystemConsole, ConsoleLogger {
+    sign_in("ada")
+    sign_out("ada")
+  }
+}
+```
+
+```console
+$ emela run
+ada signed in
+audit: ada
+ada signed out
+audit: ada
+```
+
+- `with log = Logger { ... }` opens no handler: it runs no `init` and no `release`. It requires `Logger`, which is why `sign_in` still has `uses { Logger }`, and gives the handler that provides it the name `log` for the block.
+- `log` keeps referring to that handler even where a `with` inside the block provides `Logger` again.
+- Like every named item, `x = E` provides nothing by name, and `x` cannot leave the `with`, even though the handler itself lives longer (E4405).
+- An effect alias written as an argument is a short form of the same thing (`[effect.use]`). In `sign_out`, `audit(log, user)` means `with h = Logger { audit(h, user) }` with a fresh name `h`. The capability exists only for that call, so the result of the call cannot hold it (E4405), and the call is not a tail call (chapter 4). An alias cannot be passed to the `init` of an item of a `with` this way (E4404); use `with log = Logger` around it.
+- `State`, `Tasks`, `Queue`, `Semaphore` and `Generator` are each the name of both an effect and its built-in handler. In a named item, the parentheses tell them apart: `with n = State(0)` opens a new state, and `with n = State[Int]` binds the one that is already provided.
+- A host effect cannot be bound (`with io = Io`, E4402), because no handler provides it.
 
 ## Handler members
 
@@ -285,7 +340,73 @@ $ emela run
 - Two items in a `layer` providing the same effect do not compile, and neither do cycles among layers or among handler requirements.
 - A layer may leave some requirements unsatisfied to be provided by an outer `with`. Listing a handler after a layer in a `with` (`with AppLive(name: "billing"), StaticConfig(name: "staging")`) replaces only that handler; the overridden handler is not even initialized (`[effect.with]`).
 
-When a program needs two distinct roles with similar operations — such as an audit log and a regular console — it either passes two named capabilities (`use Console`) or declares a separate `effect` with a forwarding handler (chapter 14).
+## Labels and `X by S`
+
+A named item tells two handlers of one effect apart by passing capabilities. When the two roles should instead be provided *by name*, reaching every function called inside the `with`, declare a *label*: an effect with the same operations as another one (`[effect.label]`):
+
+```emel
+import Std.Console.{Console, SystemConsole}
+
+effect AuditLog of Console
+
+handler Prefixed(prefix: String): Console {
+  init(prefix: String) {
+    Self(prefix:)
+  }
+
+  fn print_line(message) {
+    console <- Console
+    console.print_line("#{self.prefix}#{message}")
+  }
+
+  fn print_error_line(message) {
+    console <- Console
+    console.print_error_line("#{self.prefix}#{message}")
+  }
+}
+
+fn greet(name: String) -> () uses { Console } {
+  console <- Console
+  console.print_line("Hello, #{name}!")
+}
+
+fn sign_in(name: String) -> () uses { AuditLog, Console } {
+  audit <- AuditLog
+  audit.print_line("sign in: #{name}")
+  greet(name)
+  with Console by AuditLog { greet("auditor") }
+}
+
+fn main() {
+  with SystemConsole, AuditLog by Prefixed(prefix: "[audit] ") {
+    sign_in("Ada")
+  }
+  with SystemConsole, AuditLog by Console {
+    sign_in("Bob")
+  }
+}
+```
+
+```console
+$ emela run
+[audit] sign in: Ada
+Hello, Ada!
+[audit] Hello, auditor!
+sign in: Bob
+Hello, Bob!
+Hello, auditor!
+```
+
+- `effect AuditLog of Console` declares the label `AuditLog`, with `Console` as its *underlying effect*. The operations are those of `Console`, but `R` tells the two apart, so the type of `sign_in` shows that it writes to an audit log as well as to the console.
+- The item `X by S` provides the effect or label `X` by name, with the handler that the *source* `S` denotes. The source can be:
+  - a handler or a handler member to open, as `Prefixed(prefix: "[audit] ")` (it is written as an item of a `with` is, and its `init` and `release` run as usual);
+  - another effect or label that is already provided: `AuditLog by Console` sends the audit log to the regular console, and `Console by AuditLog` makes the audit log serve code that knows only `Console`, such as `greet`;
+  - a capability: with `log: use Console`, `with Console by log { greet("Ada") }` turns a capability back into a provider by name. It is the counterpart of `log = Console`.
+- `X by S` provides only `X`, even when the handler implements other effects too. It cannot be bound to a name (`x = AuditLog by ...`), and cannot be listed in a `layer`.
+- The other items of the same `with` can satisfy what the source requires. `Prefixed` itself requires `Console`, which `SystemConsole` provides here.
+- A label that nothing provides is an error like any other effect (E4301). It never falls back to the underlying effect by itself, so an audit log cannot end up in the regular output unnoticed.
+- A label is not a handler's effect or a capability's type: a handler implements `Console`, not `AuditLog` (E4003), and a parameter is written `use Console` (E2106). `with audit = AuditLog` binds the capability that provides `AuditLog`, with the type `use Console`.
+- The underlying effect is an effect declared in Emela, with its type arguments written out (`effect Hits of State[Int]`). It cannot be a label, a host effect, or a built-in effect such as `Tasks` (E4201).
 
 ## Why capabilities cannot leak
 
@@ -337,8 +458,9 @@ An effect alias (`log <- Logger`) behaves differently: it is not a capability of
 - `effect` declares operations (optionally with `fails`, never `uses`) and optional handler members. `handler Name(fields): Effect` implements them with plain `fn` (even for `suspend fn` operations); its requirements are inferred from `init`, `release`, and its operation bodies, and handlers that reach the host leave `Io` in `R`.
 - Items in `with` or `layer` that initialize, run, or open something take parentheses (`AppLogger()`, `Platform()`, `Vault.Open(...)`); stateless handlers with only operations and inner handlers (`SystemConsole`, `MemoryStore`) do not.
 - Mutable state lives in `State[S]`, opened with `with State(initial)` or `with st = State(initial)`. Stateful and test handlers require `State[S]`.
-- A named `with` item (`with x = H`) binds a capability value of type `use E` and does not provide `E` by name. Capabilities can be passed to functions, narrowed (`use E1 + E2` to `use E1`), opened via handler members (`x = E.M(...)`), and passed to a handler's `init` (entering `captures(H)` in the `R` of its `with`).
+- A named `with` item (`with x = H`) binds a capability value of type `use E` and does not provide `E` by name. `with x = E` binds the capability that already provides `E`, and an effect alias written as an argument does the same for one call. Capabilities can be passed to functions, narrowed (`use E1 + E2` to `use E1`), opened via handler members (`x = E.M(...)`), and passed to a handler's `init` (entering `captures(H)` in the `R` of its `with`).
 - `layer` bundles handlers, handler members, and other layers, and may take parameters (including `use E` capabilities). Initialization order follows item requirements, and a later item in a `with` overrides a handler from a layer.
+- A label (`effect L of E`) gives a second role of an effect its own name in `R`. `X by S` provides an effect or a label by name from a handler, from another effect or label, or from a capability.
 - A capability cannot escape the `with` that created it, whether directly, in a data structure, in an error, or captured by a closure.
 
 Chapter 11 examines the full lifecycle of handlers: how `init` and `release` guarantee deterministic resource cleanup in every outcome.

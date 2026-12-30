@@ -1,6 +1,6 @@
 # Introduction
 
-Emela is a functional programming language with typed errors and typed effects. It compiles to JavaScript, WebAssembly and C, and the same program gives the same result on all three.
+Emela is a functional programming language with typed errors and typed effects. It compiles to JavaScript, WebAssembly and native executables, and the same program gives the same result on all three.
 
 This chapter says what kind of language Emela is, how to install it, and what a small program in it looks like. The rest of the book takes the pieces of that program one at a time.
 

@@ -143,6 +143,7 @@ Running `countdown` under `SystemConsole` and `SystemClock` would work, but the 
 - `TestConsole` appends the printed lines to a list, kept in a State.
 - `TestClock` keeps a virtual time in a State. `sleep` waits only until nothing else in the program can run; then the clock moves forward to the time of the earliest sleep and wakes it. A test that sleeps for an hour finishes at once.
 - `TestStdin`, `TestStdout` and `TestStderr` stand in for the standard streams of the process.
+- `TestCommand` stands in for running other programs: the test decides how each request is answered, and no program is started (`[api.std.command]`).
 
 The handlers keep what they record in the `State` effect, so each is listed together with a `State(...)` item in the same `with`, and the test reads the final value through an effect alias (chapter 6, `[effect.state]`). This test is in `test/countdown_test.emel`:
 
@@ -157,12 +158,7 @@ import Std.State.{State}
 @test
 fn prints_each_second() {
   start = Instant.from_unix_milliseconds(0)
-  with (
-    State(start),
-    TestClock,
-    State([]),
-    TestConsole,
-  ) {
+  with State(start), TestClock, State([]), TestConsole {
     Countdown.countdown(3)
     lines <- State[List[String]]
     assert lines.get() == ["3 seconds", "2 seconds", "1 second", "liftoff"]
@@ -172,12 +168,7 @@ fn prints_each_second() {
 @test
 fn takes_three_seconds() {
   start = Instant.from_unix_milliseconds(0)
-  with (
-    State(start),
-    TestClock,
-    State([]),
-    TestConsole,
-  ) {
+  with State(start), TestClock, State([]), TestConsole {
     Countdown.countdown(3)
     now <- State[Instant]
     assert Instant.to_unix_milliseconds(now.get()) == 3000

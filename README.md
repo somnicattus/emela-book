@@ -22,21 +22,21 @@ Chapters without a link are not written yet.
 
 1. [Data](01-data.md): basic types, `type`, `enum`, tuples, type parameters, `const`, using `derive`. (`[data]`, `[trait.derive]`)
 2. [Functions and expressions](02-functions.md): `fn`, argument names, type parameters, blocks and bindings, operators, `if`, `match` and patterns, and experimental `ensure`. (`[fn.decl]`, `[fn.args]`, `[fn.block]`, `[fn.operator]`, `[fn.if]`, `[fn.match]`, `[fn.ensure]`)
-3. [Functions as values](03-functions-as-values.md): passing functions, anonymous functions and what they capture, function types, the pipe `|>`, method calls `x.f(a)`, local functions. (`[fn.decl]`, `[type.fn]`, `[fn.pipe]`, `[type.rules]`, `[fn.local]`)
+3. [Functions as values](03-functions-as-values.md): passing functions, anonymous functions and what they capture, function types, the pipe `|>`, method calls `x.f(a)`, local functions, and experimental `markup`. (`[fn.decl]`, `[type.fn]`, `[fn.pipe]`, `[type.rules]`, `[fn.local]`, `[fn.markup]`)
 4. [Repetition without changing values](04-repetition.md): the functions that go over a list, `List.fold`, recursion, the guarantee for tail calls, `loop` expressions, building a list, and immutability. (`[fn.loop]`, `[api.list]`, `[dyn.memory]`)
 5. [Errors](05-errors.md): `error`, `fail`, the `fails` clause, `escape`, errors of functions passed as arguments, choosing between an Option and an error, errors that reach `main`, and defects. (`[error]`, `[dyn.error]`, `[lib.api-rules]`)
 6. [Using effects](06-using-effects.md): effect aliases `x <- E` and operations, `uses`, `with`, the host effect `Io`, the handlers and the layers `Platform()` and `Process()` of the standard library, replacing a handler, effects of function values, and calls that wait. (`[effect.use]`, `[effect.with]`, `[effect.host-access]`, `[lib.layers]`)
-7. [Modules and packages](07-modules.md): files as modules, `import`, `pub`, `opaque`, Pomes, dependencies and the lock, `@external` permissions, and checking the versions of a library. (`[module]`, `[pome.overview]`, `[cmd.pome]`)
+7. [Modules and packages](07-modules.md): files as modules, `import`, `pub`, `opaque`, Pomes, dependencies and the lock, `@external` permissions, checking the versions of a library, and `emela lint` for public signatures. (`[module]`, `[pome.overview]`, `[cmd.pome]`, `[cmd.lint]`)
 8. [Testing](08-testing.md): `@test`, `assert` and its report, testing failures, test handlers with `State`, virtual time, the test root, and `emela test`. (`[test]`, `[cmd.test]`, `[api.test-handlers]`)
 
 ### Part II. The foundation
 
 9. [Traits](09-traits.md): `trait`, `impl`, parameter patterns and delegation with `by`, bounds, and the details of `derive`. (`[trait]`)
-10. [Defining effects and handlers](10-effects-and-handlers.md): `effect`, `handler` with fields and state, `with` item parentheses, named `with` items and capability types `use E`, `captures(H)`, handler members, `layer` with parameters and handler members, `Io` and `External`, `State`, and why capabilities cannot leak. (`[effect]`, `[effect.layer]`, `[effect.host-access]`)
-11. [The lifetime of resources](11-resources.md): `init` and `release`, the scope of a `with`, release on failure, and the order of release. (`[effect.handler]`, `[dyn.with]`, `[dyn.memory]`)
+10. [Defining effects and handlers](10-effects-and-handlers.md): `effect`, `handler` with fields and state, `with` item parentheses, named `with` items and capability types `use E`, binding the provider of an effect with `x = E`, `captures(H)`, handler members, `layer` with parameters and handler members, labels and `X by S`, `Io` and `External`, `State`, and why capabilities cannot leak. (`[effect]`, `[effect.layer]`, `[effect.label]`, `[effect.host-access]`)
+11. [The lifetime of resources](11-resources.md): `init` and `release`, the scope of a `with`, release on failure, the order of release, and experimental `dyn handler`. (`[effect.handler]`, `[effect.dyn-handler]`, `[dyn.with]`, `[dyn.memory]`)
 12. [Generators and `for`](12-generators.md): `for` and `break`, `Std.Seq`, `Yield` and `Generator`, how `for` desugars, closing and `release`, and local exhaustion. (`[fn.loop]`, `[api.std.generator]`, `[api.std.seq]`, `[dyn.suspend]`)
 13. [Suspension and structured concurrency](13-concurrency.md): `suspend fn` operations without `resume`, `Async` and `Immediate`, cooperative fibers in FIFO order without fairness yields, `Tasks` and `Task.Background`, the combinators, `Exit.attempt` and `Cause`, interruption and exhaustion (`deadlock` and host non-completion), `Semaphore` and `Queue`. (`[effect.decl]`, `[effect.async]`, `[type.effect-bound]`, `[task]`, `[dyn.suspend]`)
-14. [Designing with composition](14-composition.md): hiding representation with `opaque`, traits as interfaces, effects as interfaces with handlers as their implementations, distinct roles via named items or forwarding handlers, wiring with parameterized layers, and delegating with `by` to a capability held in a field.
+14. [Designing with composition](14-composition.md): hiding representation with `opaque`, traits as interfaces, effects as interfaces with handlers as their implementations, distinct roles via labels or named items, wiring with parameterized layers, and delegating with `by` to a capability held in a field.
 15. [What the types rule out](15-what-types-rule-out.md): what `E` and `R` (including `Io`, `Async`, `External`, and host kinds) record, the containment of `E` and `R`, `Immediate` and `Pure`, capabilities that cannot leak (`captures(H)`), and exhaustiveness. (`[type]`, `[effect.host-access]`, `[effect.host-kind]`)
 
 ### Part III. Hosts and targets
@@ -47,7 +47,7 @@ Chapters without a link are not written yet.
 
 ### Part IV. Tools
 
-19. The commands (including `emela compiler`), Pome, the formatter, the test runner, the profiler and the language server, as a reference. Each tool is first introduced in Part I where it is first used. (`[cmd]`, `[cmd.compiler]`, `[pome.overview]`, `[fmt]`, `[cmd.test]`, `[lsp]`)
+19. The commands (including `emela lint` and `emela compiler`), Pome, the formatter, the test runner, the profiler and the language server, as a reference. Each tool is first introduced in Part I where it is first used. (`[cmd]`, `[cmd.lint]`, `[cmd.compiler]`, `[pome.overview]`, `[fmt]`, `[cmd.test]`, `[lsp]`)
 
 ### Appendices
 

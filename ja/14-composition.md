@@ -150,7 +150,7 @@ Account(id: "u1", name: "Ada")
 - `sign_up` はハンドラも設定レコードも引数として受け取りません。シグネチャには必要なエフェクト（`uses { Accounts, Notifier }`）だけを書き、配線は境界（`layer App`、設定やケイパビリティをハンドラやハンドラメンバへ渡すパラメータ付き `layer AppLive(db_url: String)`、あるいは `test/` 以下のテスト用 `layer`）で行います。
 - 各ハンドラ自身の要件（`State[Map[String, Account]]` や `Console`）は `sign_up` からは隠蔽され、ハンドラを `with` に置いた箇所でのみ表に現れます。
 
-各エフェクトを 1 つの役割に絞っておく（`Accounts` と `Notifier` を分ける）ことで、どの関数の `uses` を見てもその関数が触れられる範囲が正確に分かり、テストでも他を触らずに 1 つのハンドラだけを差し替えられます。監査ログと通常のコンソールのように 2 つの役割がたまたま同じ操作を持つ場合も、1 つのエフェクトに 2 つの意味を兼ねさせるのではなく、2 つ目の役割のために別の `effect` を宣言して小さな転送用ハンドラ（別エフェクトを名前で呼ぶか、次節のようにケイパビリティフィールドへ委譲する）を書きます。
+各エフェクトを 1 つの役割に絞っておく（`Accounts` と `Notifier` を分ける）ことで、どの関数の `uses` を見てもその関数が触れられる範囲が正確に分かり、テストでも他を触らずに 1 つのハンドラだけを差し替えられます。監査ログと通常のコンソールのように 2 つの役割が同じ操作を持つ場合は、1 つのエフェクトに 2 つの意味を兼ねさせるのではなく、2 つ目の役割のためにラベルを宣言します（`effect AuditLog of Console`）。そうすれば関数の型がどちらの役割を使うかを示し、`Console` のハンドラならどれでも両方の役割を担え、配線は境界で `X by S` によって決められます（`with SystemConsole, AuditLog by FileLog`、または 1 つにまとめる `AuditLog by Console`。第 10 章）。2 つの役割の操作を互いに独立して変えられるようにしたい場合は、代わりに別の `effect` を宣言します。
 
 ## フィールドに保持したケイパビリティへ委譲する
 
@@ -228,6 +228,7 @@ Reads(count: 2)
 - `fn put by self.inner.put` は、パラメータや本体を繰り返さずに `put` をケイパビリティ操作 `self.inner.put` へ直接委譲します（`[effect.handler]`）。同じ `fn name by e` の記法は `suspend fn` 操作（この場合も `suspend fn` ではなく `fn` と書く、第 10 章）や `impl` の関数（`fn encode by self.inner.encode`、第 9 章）でも使え、ケイパビリティ操作・メソッド参照・関数値のいずれにも転送できます。
 - `self.inner.get(key)` を呼んだり `by self.inner.put` で委譲したりしても、`Store` は `requires(CountingStore)` に加わり*ません*。代わりに `raw` を `init` に渡しているため、`raw` が `captures(CountingStore)` に入り、`with CountingStore(inner: raw)` の `R` に残ります（`[type.rules]`、`[effect.handler]`）。これによりコンパイラは `raw` が `CountingStore` より長く生きる外側の `with` に属することを把握でき、`raw` が中断し得るかどうか（や `R` が `Pure` かどうか）も `with` の位置でそのまま追跡されます。
 - `raw` は名前付き項目なので名前による提供を行わず、本体の中で `Store` を名前で提供する無名項目は `CountingStore` だけになります。したがって `load_pair` は確実にカウンタを通ります。曖昧さもなく、いくつものラッパーを積み重ねられます（`with a = MemoryStore { with b = CachingStore(inner: a) { with CountingStore(inner: b) { ... } } }`）。
+- 呼び出し元がすでに名前で提供している `Store` をラップするには、先に束縛します：`with inner = Store { with CountingStore(inner:) { ... } }`（第 10 章）。これを囲む関数の `uses` には `Store` が入り、内側のコードだけがカウンタを通ります。
 
 ハンドラが自身のライフタイムにわたってサブリソースを所有する場合（第 11 章で接続を借りた `RepoHandler` のように）は、`init` でハンドラメンバ（`Pool.Lease(...)`）を開いてケイパビリティをフィールドに格納します。この場合も、`self.conn` の操作を呼ぶことで余計な要件が増えることはなく、サブリソースはラッパー自身の `release` の後に自動で解放されます。
 
@@ -238,7 +239,7 @@ Reads(count: 2)
 | 値の不変条件を守る、またはフィールドを隠す | `pub opaque type` / `pub opaque enum` |
 | データ型ごとに 1 つの標準的な操作を静的に検査する | `trait` と `impl` |
 | 差し替え可能な振る舞い、I/O、テスト用ハンドラ | `effect` と `handler`（`layer` と `with` で配線） |
-| 似た操作を持つ 2 つの役割を名前で配線する | 別の `effect` + 転送用 `handler` |
+| 同じ操作を持つ 2 つの役割を名前で配線する | ラベル（`effect L of E`）を `L by S` で提供 |
 | 2 つのインスタンスを明示的に渡す、またはあるハンドラを別のハンドラでラップする | 名前付き `with` 項目 + ケイパビリティパラメータまたはフィールド（`use E`） |
 | 確定的に取得・解放されるスコープ付きリソース | `init` と `release` を持つハンドラ、またはハンドラメンバ |
 
