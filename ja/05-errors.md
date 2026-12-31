@@ -241,6 +241,79 @@ error: Missing
 
 > **実験的機能（`ensure`）。** `ensure` を有効にすると（第 2 章）、`ensure Some(x) = opt instead { fail ... }` のように、`Option` の取り出しやガードの検査を行い、成り立たなければ早期に失敗できます。
 
+## エラーと末尾呼び出し
+
+関数が自分自身を呼び出すとき、その呼び出しが末尾位置にあればスタックを消費しません（第 4 章）。`escape` では、2 つの部分で扱いが異なります（`[fn.loop]`）。
+
+- アームの本体は、`escape` が末尾位置にあれば末尾位置です。アームの後に残る処理がないためです。
+- `escape` が処理する対象の式は末尾位置ではありません。その後でアームが実行され得るためです。
+
+したがって、エラーの後でもう一度試すときは、次の試行をアームの中に書きます。
+
+```emel
+error Refused(port: Int)
+
+fn connect(port: Int) -> String fails Refused {
+  if port < 8003 { fail Refused(port:) }
+  "connected to port #{port}"
+}
+
+fn connect_from(first: Int) -> String {
+  loop go(port: first) {
+    connect(port) escape {
+      Refused(_) -> go(port + 1)
+    }
+  }
+}
+
+fn main() {
+  dbg(connect_from(8000))
+  ()
+}
+```
+
+```console
+$ emela run
+"connected to port 8003"
+```
+
+`connect_from` はポートを 1 つずつ順に試し、いくつ試しても消費するスタックは変わりません。逆に、`escape` が処理する対象の式の中で `go` を呼び出すと、コンパイルできません（E3111）。`loop` 式全体を `escape` で処理するのは問題ありません。
+
+自分の名前で自分自身を呼び出す関数には、この制限がありません。また、`escape` の対象の式の中にある呼び出しは、末尾呼び出しに見えることがあります。そのような呼び出しには `emela lint`（第 7 章）が警告を出します（W3102）。
+
+```emel
+error Closed
+
+fn poll(n: Int) -> Int fails Closed {
+  if n > 2 { fail Closed }
+  poll(n + 1) escape {
+    Closed -> n
+  }
+}
+```
+
+```console
+$ emela lint
+warning[W3102]: self call to `poll` is not guaranteed to run in constant stack space
+   ╭─[ src/main.emel:5:3 ]
+   │
+ 5 │ ╭─▶   poll(n + 1) escape {
+   │ │     ─────┬─────
+   │ │          ╰───────
+   ┆ ┆
+ 7 │ ├─▶   }
+   │ │
+   │ ╰───────── the arms of this `escape` can run after it
+───╯
+   = help: write the `escape` outside the recursion, or bind the result of the call to a name if the recursion is not meant as a loop
+
+1 warning
+```
+
+呼び出しのたびに `escape` を開くのが意図どおりであれば、結果をいったん名前に束縛します（たとえば `rest = poll(n + 1) escape { ... }` の後に `rest`）。意図が明示され、警告も出なくなります。
+
+後置の `!` や `?` の対象の式も末尾位置ではありません。呼び出しの後で演算子の処理が行われるためです。
+
 ## エラーが main に到達したとき
 
 どの関数にも処理されなかったエラーが `main` に到達すると、プログラムは終了します。
@@ -314,6 +387,7 @@ $ echo $?
 - `escape` は式のエラーをすべて処理することも、一部だけ処理することも、別のエラーや値に変換することもできます。
 - エラーはタグによって区別されます。アームはタグまたは `_` にマッチします。
 - 後置の `!` は `None` や `Err(e)` をエラーに変え、`?` と `?T?` はエラーを `Option` や `Result` に戻します。
+- 末尾位置にある `escape` のアームは末尾位置です。`escape` が処理する対象の式と、後置の `!` や `?` の対象の式は末尾位置ではありません。
 - 値が存在しない可能性がある場合は `Option`、不正な入力にはエラー、プログラムの誤りには欠陥を使います。
 - `main` に到達したエラーは終了コード 1 で、欠陥は終了コード 101 でプログラムを終了します。
 

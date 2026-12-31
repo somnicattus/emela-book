@@ -241,6 +241,79 @@ error: Missing
 
 > **Experimental (`ensure`).** When `ensure` is enabled (chapter 2), `ensure Some(x) = opt instead { fail ... }` unpacks an `Option`, or checks a guard, and fails early.
 
+## Errors and tail calls
+
+A call of a function to itself takes no stack when it is in tail position (chapter 4). In an `escape`, the two parts differ (`[fn.loop]`):
+
+- The body of an arm is in tail position when the `escape` is, because nothing is left to do after the arm.
+- The expression that the `escape` handles is not in tail position, because an arm may still run after it.
+
+So to try again after an error, write the next attempt in an arm:
+
+```emel
+error Refused(port: Int)
+
+fn connect(port: Int) -> String fails Refused {
+  if port < 8003 { fail Refused(port:) }
+  "connected to port #{port}"
+}
+
+fn connect_from(first: Int) -> String {
+  loop go(port: first) {
+    connect(port) escape {
+      Refused(_) -> go(port + 1)
+    }
+  }
+}
+
+fn main() {
+  dbg(connect_from(8000))
+  ()
+}
+```
+
+```console
+$ emela run
+"connected to port 8003"
+```
+
+`connect_from` tries one port after another, and takes the same stack however many it tries. The other way around, a call to `go` inside the expression that an `escape` handles, does not compile (E3111). An `escape` around the whole `loop` expression is fine.
+
+A function that calls itself by its own name is not held to this rule, and a call in the expression of an `escape` can look like a tail call. `emela lint` (chapter 7) warns about it (W3102):
+
+```emel
+error Closed
+
+fn poll(n: Int) -> Int fails Closed {
+  if n > 2 { fail Closed }
+  poll(n + 1) escape {
+    Closed -> n
+  }
+}
+```
+
+```console
+$ emela lint
+warning[W3102]: self call to `poll` is not guaranteed to run in constant stack space
+   ╭─[ src/main.emel:5:3 ]
+   │
+ 5 │ ╭─▶   poll(n + 1) escape {
+   │ │     ─────┬─────
+   │ │          ╰───────
+   ┆ ┆
+ 7 │ ├─▶   }
+   │ │
+   │ ╰───────── the arms of this `escape` can run after it
+───╯
+   = help: write the `escape` outside the recursion, or bind the result of the call to a name if the recursion is not meant as a loop
+
+1 warning
+```
+
+When each call really is meant to have its own `escape`, bind the result to a name first (such as `rest = poll(n + 1) escape { ... }`, then `rest`). That says so, and silences the warning.
+
+The operand of a postfix `!` or `?` is not in tail position either, because the operator does its work after the call.
+
 ## When an error reaches main
 
 An error that no function handles reaches `main`, and the program ends:
@@ -314,6 +387,7 @@ To turn an error into a defect, `panic` in an arm: `load_config(path) escape { _
 - `escape` can handle all the errors of an expression, some of them, or turn them into other errors or into values.
 - An error is told apart from others by its tag. Arms match tags, or `_`.
 - Postfix `!` turns `None` or `Err(e)` into an error, and `?` or `?T?` turns an error back into an `Option` or a `Result`.
+- An arm of an `escape` in tail position is in tail position; the expression that the `escape` handles is not, and neither is the operand of a postfix `!` or `?`.
 - Use an `Option` for a result that may be absent, an error for input that may be wrong, and a defect for a mistake in the program.
 - An error that reaches `main` ends the program with exit code 1; a defect ends it with 101.
 

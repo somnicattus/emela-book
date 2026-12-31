@@ -24,7 +24,7 @@
 2. [関数と式](02-functions.md)：`fn`、引数の名前、型パラメータ、ブロックと束縛、演算子、`if`、`match` とパターン、実験的機能 `default-arguments` と `ensure`。（`[fn.decl]`、`[fn.args]`、`[fn.block]`、`[fn.operator]`、`[fn.if]`、`[fn.match]`、`[fn.ensure]`）
 3. [値としての関数](03-functions-as-values.md)：関数を渡す、無名関数とそのキャプチャ、関数型、パイプ `|>`、メソッド呼び出し `x.f(a)`、ローカル関数、実験的機能 `markup`。（`[fn.decl]`、`[type.fn]`、`[fn.pipe]`、`[type.rules]`、`[fn.local]`、`[fn.markup]`）
 4. [値を変えない繰り返し](04-repetition.md)：リストを走査する関数、`List.fold`、再帰、末尾呼び出しの保証、`loop` 式、リストの構築、イミュータビリティ。（`[fn.loop]`、`[api.list]`、`[dyn.memory]`）
-5. [エラー](05-errors.md)：`error`、`fail`、`fails` 節、`escape`、引数として渡す関数のエラー、`Option` とエラーの使い分け、`Result` と後置演算子 `!`・`?`、`main` に到達したエラー、欠陥。（`[error]`、`[api.result]`、`[dyn.error]`、`[lib.api-rules]`）
+5. [エラー](05-errors.md)：`error`、`fail`、`fails` 節、`escape`、引数として渡す関数のエラー、`Option` とエラーの使い分け、`Result` と後置演算子 `!`・`?`、再試行と末尾呼び出し、`main` に到達したエラー、欠陥。（`[error]`、`[api.result]`、`[fn.loop]`、`[dyn.error]`、`[lib.api-rules]`）
 6. [エフェクトを使う](06-using-effects.md)：エフェクトエイリアス `x <- E` と操作、`uses`、`with` と `scoped with`、ホストエフェクト `Io`、標準ライブラリのハンドラとレイヤ `Platform()`・`Process()`、ハンドラの差し替え、関数値のエフェクト、待機する呼び出し。（`[effect.use]`、`[effect.with]`、`[effect.host-access]`、`[lib.layers]`）
 7. [モジュールとパッケージ](07-modules.md)：モジュールとしてのファイル、`import`、`pub`、`opaque`、Pome、依存関係とロック、`@external` の許可、ライブラリのバージョン検査、公開シグネチャを調べる `emela lint`。（`[module]`、`[pome.overview]`、`[cmd.pome]`、`[cmd.lint]`）
 8. [テスト](08-testing.md)：`@test`、`assert` とそのレポート、失敗のテスト、`State` と組み合わせるテストハンドラ、仮想時刻、テストルート、`emela test`。（`[test]`、`[cmd.test]`、`[api.test-handlers]`）

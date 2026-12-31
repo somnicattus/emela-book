@@ -115,43 +115,12 @@ A call is in tail position when it is:
 
 - the last expression of the function body;
 - the last expression of a block that is itself in tail position;
-- the body of a `match` arm or of an `escape` arm (chapter 5), or a branch of an `if`, when the `match`, `escape` or `if` is in tail position;
+- the body of a `match` arm or a branch of an `if`, when the `match` or `if` is in tail position;
 - the right side of `&&` or `||` in tail position.
 
 (When the experimental `ensure` feature is enabled, the last expressions of both the rest of the block and the `instead` block are also tail positions when the enclosing block is, `[fn.loop]`, `[fn.ensure]`.)
 
-So `x + sum(rest)` is not a tail call (the addition comes after it), and neither is a call inside an anonymous function, which runs as part of some other call. A call inside the body of a `with` (chapter 6) is not a tail call either, because the `with` still has work to do after its body ends (chapter 11). The same holds for the statements after a `scoped with`, which are its body (chapter 6). Neither is a call inside the expression that an `escape` handles, because an arm may still run after it. The operand of a postfix `!` or `?` (chapter 5) is not in tail position for the same reason. A call in the body of a `with` or in the expression of an `escape` can look like a tail call, so `emela lint` (chapter 7) warns when a function calls itself there (W3102):
-
-```emel
-error Closed
-
-fn poll(n: Int) -> Int fails Closed {
-  if n > 2 { fail Closed }
-  poll(n + 1) escape {
-    Closed -> n
-  }
-}
-```
-
-```console
-$ emela lint
-warning[W3102]: self call to `poll` is not guaranteed to run in constant stack space
-   ╭─[ src/main.emel:5:3 ]
-   │
- 5 │ ╭─▶   poll(n + 1) escape {
-   │ │     ─────┬─────
-   │ │          ╰───────
-   ┆ ┆
- 7 │ ├─▶   }
-   │ │
-   │ ╰───────── the arms of this `escape` can run after it
-───╯
-   = help: write the `escape` outside the recursion, or bind the result of the call to a name if the recursion is not meant as a loop
-
-1 warning
-```
-
-When each call really is meant to open its own `with` or `escape`, bind the result to a name first (such as `rest = poll(n + 1) escape { ... }`, then `rest`), which says so and silences the warning.
+So `x + sum(rest)` is not a tail call (the addition comes after it), and neither is a call inside an anonymous function, which runs as part of some other call. Two constructs of later chapters also have work left to do after a call inside them, even where the call looks like the last thing that the function does: `escape`, which handles errors (chapter 5), and `with`, which provides effects (chapter 6). Those chapters say which calls inside them are tail calls.
 
 The guarantee covers a function that calls itself, including a local function that calls its own name and a `loop` expression (below). Tail calls between two functions that call each other are not guaranteed.
 
@@ -185,8 +154,8 @@ $ emela run
 - Each entry in the parentheses names a parameter and gives its initial value, in the form of a named argument (`rest: xs`, or `xs:` as shorthand for `xs: xs`). The initial values are evaluated from left to right in the outer scope before the body runs.
 - Parameter types are not written; they are inferred from the initial values, how the parameters are used in the body, and the calls to `go`. When a type is still left open or is needed before inference determines it (such as a field access), give it through a return type or a typed binding before the `loop` (`empty: List[Int] = []`, then `acc: empty`).
 - Inside the body, `go` can be called with positional or named arguments to run the body again with new values, taking no stack. `go` is visible only inside the body, and cannot be used as a value (`List.map(xs, go)` is a compile error, E3112).
-- Every call to `go` *must* be in tail position. Writing a call that is not in tail position — such as `x + go(more)`, or a call inside the expression that an `escape` handles, a `with`, or an anonymous function inside the body — is a compile error (E3111) rather than silently using stack. A call in an *arm* of an `escape` in tail position is a tail call, so a retry can be written as `connect(port) escape { Refused -> go(port + 1) }`. An `escape` or `with` *around* the whole `loop` expression is fine too.
-- Unlike a local `fn`, a `loop` expression runs where it is written: its errors and effects belong to the enclosing function, and any `with` around it provides its handlers (`[effect.with]`).
+- Every call to `go` *must* be in tail position. Writing a call that is not in tail position, such as `x + go(more)` or a call inside an anonymous function in the body, is a compile error (E3111) rather than silently using stack.
+- Unlike a local `fn`, a `loop` expression runs where it is written: its errors (chapter 5) and effects (chapter 6) belong to the enclosing function.
 
 ### Building a list
 

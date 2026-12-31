@@ -144,6 +144,12 @@ done
 
 The statements after `scoped with` are its block, and it ends where the enclosing block ends. It takes the same items as a `with`. A `scoped with` cannot be the last statement of a block, because nothing would run inside it (E1117). A block can have several; the last one ends first. A `with { ... }` stays the clearer form when only a part of a block needs the effects.
 
+### `with` and tail calls
+
+A call inside the block of a `with` is not in tail position, because the `with` still has work to do after its block ends (chapter 11). The same holds for the statements after a `scoped with`, which are its block (`[fn.loop]`). A function that calls itself there uses stack for each call, and `emela lint` warns when the call looks like a tail call (W3102, chapter 5). Write the `with` around the first call instead, so that all the calls share one `with`. When each call is meant to have its own `with`, bind the result of the call to a name first.
+
+In a `loop` expression, a call to its name inside a `with` in the body does not compile (E3111). A `with` around the whole `loop` expression is fine, and provides its effects to every pass.
+
 ### Replacing a handler
 
 Because a function names only the effect, the handler can be replaced around any call. When items of one `with` provide the same effect, the later one wins:
