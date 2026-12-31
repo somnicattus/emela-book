@@ -1,5 +1,7 @@
 # 4. Repetition without changing values
 
+[Contents](README.md) | **English** | [日本語](ja/04-repetition.md)
+
 Emela has no `while`, and no loop that mutates a variable on each pass (`[intro.premises]`, `[fn.loop]`). A mutating loop works by changing a counter or a running total, and Emela variables do not change. In Part I, repetition is written in one of two ways instead:
 
 - with a function that goes over a collection, such as `List.map` or `List.fold`, when the work is "do this for each element";
@@ -207,3 +209,7 @@ Some programs do need state that changes over time, such as a counter shared by 
 - State that changes over time is an effect, not a variable.
 
 Chapter 5 is about errors: how a function says that it can fail, and how its caller handles the failure.
+
+---
+
+[← 3. Functions as values](03-functions-as-values.md) | [Contents](README.md) | [5. Errors →](05-errors.md)

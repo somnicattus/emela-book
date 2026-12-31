@@ -1,5 +1,7 @@
 # 13. Suspension and structured concurrency
 
+[Contents](README.md) | **English** | [日本語](ja/13-concurrency.md)
+
 Chapter 6 showed that `clock.sleep(100)` looks like any other call, even though it waits before the program goes on, and chapter 12 introduced pull-based suspension with generators. This chapter explains how suspension works in general, how the type system tracks whether code can suspend without marking calls or functions, and how structured concurrency builds tasks, combinators, exhaustion detection, and synchronization on top of handlers (`[effect.decl]`, `[effect.async]`, `[type.effect-bound]`, `[task]`, `[dyn.suspend]`).
 
 ## `suspend fn`, `Async` and `Immediate`
@@ -529,3 +531,7 @@ When `Seq.take(3)` stops after the third value, closing the generator interrupts
 - `Semaphore` and `Queue` are scoped handlers for concurrency limits, bounded FIFO channels, and one-shot handoff.
 
 Chapter 14 brings data, `opaque`, traits, effects, and capabilities together to show how to structure programs by composition.
+
+---
+
+[← 12. Generators and `for`](12-generators.md) | [Contents](README.md) | [14. Designing with composition →](14-composition.md)

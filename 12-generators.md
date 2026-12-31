@@ -1,5 +1,7 @@
 # 12. Generators and `for`
 
+[Contents](README.md) | **English** | [日本語](ja/12-generators.md)
+
 Chapter 4 showed how to repeat pure computations with collection functions, recursion, and `loop`. Sometimes, however, values should be produced lazily one at a time — reading lines from a file, streaming pages from an API, or walking an infinite sequence — and stopped early without computing the rest, while still cleaning up any resources held by the producer.
 
 Emela provides *generators* for pull-based production (`Std.Generator`), sequences built on them (`Std.Seq`), and the `for` expression to walk them (`[fn.loop]`, `[api.std.generator]`, `[api.std.seq]`). Because a generator is a built-in handler opened with `with`, closing it early runs every `release` inside it (chapter 11) — and introduces Emela's suspension model on a single fiber before chapter 13 adds concurrent tasks.
@@ -276,3 +278,7 @@ got: ["line 0", "line 1"]
 - Closing a generator (via `break`, `Seq.take`, or leaving its `with`) interrupts the stopped body and deterministically runs all of its `release` blocks; `release` itself cannot use a `Yield` capability (E4016).
 
 Chapter 13 extends this same suspension, interruption, and exhaustion model from a single generator to multiple concurrent tasks.
+
+---
+
+[← 11. The lifetime of resources](11-resources.md) | [Contents](README.md) | [13. Suspension and structured concurrency →](13-concurrency.md)

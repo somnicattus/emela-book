@@ -1,5 +1,7 @@
 # 11. The lifetime of resources
 
+[Contents](README.md) | **English** | [日本語](ja/11-resources.md)
+
 Memory in Emela is managed automatically, and when a value's memory is freed is unspecified (`[dyn.memory]`). External resources such as database connections, open files, network sockets, and semaphore permits cannot wait for memory to be reclaimed: they must be acquired at a clear point and released promptly, even when something fails.
 
 Emela ties resource lifetimes to `with`, not to values. There are no destructors attached to data types. Instead, a resource is a `dyn handler` whose setup acquires it on entering `with` and whose `release` cleans it up on leaving `with` (`[effect.dyn-handler]`, `[dyn.with]`).
@@ -425,3 +427,7 @@ Nothing changes where the handler is opened with arguments, or for the functions
 - Defects in `release` never skip remaining releases; when the body already died with a defect (or the `with` is closing due to exhaustion), release defects are recorded as notes.
 
 Chapter 12 builds on handlers and `release` to introduce pull-based suspension with generators and `for`.
+
+---
+
+[← 10. Defining effects and handlers](10-effects-and-handlers.md) | [Contents](README.md) | [12. Generators and `for` →](12-generators.md)

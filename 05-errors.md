@@ -1,5 +1,7 @@
 # 5. Errors
 
+[Contents](README.md) | **English** | [日本語](ja/05-errors.md)
+
 Some operations cannot always produce their result: a user may not exist, a string may not be a number. Emela calls such an outcome an *error*. An error is part of what a function promises: it appears in the function's type, the compiler checks that every caller deals with it, and the code that deals with it is written apart from the code that computes the result.
 
 A mistake in the program itself, such as dividing by zero, is not an error in this sense. It is a *defect*, which no type mentions and which stops the program. This chapter covers both, and how to tell which one a situation calls for.
@@ -392,3 +394,7 @@ To turn an error into a defect, `panic` in an arm: `load_config(path) escape { _
 - An error that reaches `main` ends the program with exit code 1; a defect ends it with 101.
 
 Chapter 6 is about the other thing in a function's type besides its errors: the effects it uses.
+
+---
+
+[← 4. Repetition without changing values](04-repetition.md) | [Contents](README.md) | [6. Using effects →](06-using-effects.md)

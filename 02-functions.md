@@ -1,5 +1,7 @@
 # 2. Functions and expressions
 
+[Contents](README.md) | **English** | [日本語](ja/02-functions.md)
+
 Chapter 1 defined data. This chapter writes the functions that work on it: how to declare and call a function, how a function body is built from bindings and expressions, and how `if` and `match` choose what to compute.
 
 Almost everything in a function body is an expression and has a value: a block, an `if`, a `match`. The exceptions are the *statements*, which act on the rest of the block: a binding, which gives a name to a value, a local function (chapter 3), an effect alias and a `scoped with` (chapter 6), and the experimental `ensure` statement at the end of this chapter.
@@ -331,3 +333,7 @@ The check also works the other way: an arm that can never be chosen, because the
 - `if` and `match` are expressions. `match` comes after its value, tries its arms in order, and must handle every case.
 
 Chapter 3 treats functions as values: passing them to other functions, writing them inline, and chaining calls with the pipe.
+
+---
+
+[← 1. Data](01-data.md) | [Contents](README.md) | [3. Functions as values →](03-functions-as-values.md)

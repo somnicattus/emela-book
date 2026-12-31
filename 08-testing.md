@@ -1,5 +1,7 @@
 # 8. Testing
 
+[Contents](README.md) | **English** | [日本語](ja/08-testing.md)
+
 A test is a function marked `@test`, and a check inside it is an `assert`. Code with effects is tested by running it under handlers that the test controls, the same mechanism chapter 6 used to replace the console. Nothing else is needed: there is no framework to set up and no mechanism for mock objects.
 
 ## Writing a test
@@ -214,3 +216,7 @@ Helpers for assertions, generators of test data and property testing are not in 
 Part I covered everything needed to write an application: data, functions, repetition, errors, effects, modules and tests. Everything in it used only the effects and handlers of the standard library.
 
 Part II is the foundation those were built from. It is for writing libraries and the boundaries of a program: traits, effects and handlers of your own, resources that are released in time, generators and `for`, concurrent tasks, and the ways these combine to structure a larger program. Chapter 9 starts with traits, which give names to what `derive Eq, Ord, Show` has been providing since chapter 1.
+
+---
+
+[← 7. Modules and packages](07-modules.md) | [Contents](README.md) | [9. Traits →](09-traits.md)

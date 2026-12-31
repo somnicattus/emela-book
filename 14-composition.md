@@ -1,5 +1,7 @@
 # 14. Designing with composition
 
+[Contents](README.md) | **English** | [日本語](ja/14-composition.md)
+
 Emela has no classes, no inheritance, and no run-time dynamic dispatch. Larger programs are built by composing three small mechanisms that Part I and Part II have already introduced: `opaque` types to guard invariants, traits to abstract over data types, and effects with handlers to abstract over behavior and resources.
 
 This chapter compares when to use each tool and shows the main pattern for layering behavior: a handler that delegates to a capability it captures.
@@ -245,3 +247,7 @@ A handler that owns a sub-resource for its lifetime (like `PooledRepo` leasing a
 - A handler can wrap another handler of the same effect by taking a parameter `inner: use E` that its operations capture. The argument is recorded in `captures(H)` of its `with`, without adding `E` to `requires(H)`.
 
 Chapter 15 steps back and surveys the whole type and effect system: the exact set of bugs that Emela's types rule out before a program runs.
+
+---
+
+[← 13. Suspension and structured concurrency](13-concurrency.md) | [Contents](README.md) | [15. What the types rule out →](15-what-types-rule-out.md)

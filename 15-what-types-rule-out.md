@@ -1,5 +1,7 @@
 # 15. What the types rule out
 
+[Contents](README.md) | **English** | [日本語](ja/15-what-types-rule-out.md)
+
 Throughout Parts I and II, individual chapters introduced errors, effects, `Io`, `Immediate`, capabilities, and `match`. Together they form one type and effect system (`[type]`). This chapter puts the pieces side by side and summarizes the guarantees the compiler checks before a program runs.
 
 ## Every expression has three parts: `T`, `E`, `R`
@@ -222,3 +224,7 @@ The guarantees above stay predictable because of what Emela chooses *not* to inc
 Part II covered the foundation of the language: traits and `derive`, defining your own effects, handlers, and layers, deterministic resource cleanup with `release`, generators and `for`, suspension and structured concurrency, designing programs by composition, and the guarantees of the type and effect system.
 
 Part III crosses the boundary to the host and targets: how the same program runs on JavaScript, WebAssembly, and native, how `@external` and `@export` bridge Emela to host code, and how the current compiler implements these features. Chapter 16 begins with the three targets.
+
+---
+
+[← 14. Designing with composition](14-composition.md) | [Contents](README.md) | [16. One program, three targets →](16-targets.md)

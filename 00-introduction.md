@@ -1,5 +1,7 @@
 # Introduction
 
+[Contents](README.md) | **English** | [日本語](ja/00-introduction.md)
+
 Emela is a functional programming language with typed errors and typed effects. It compiles to JavaScript, WebAssembly and native executables, and the same program gives the same result on all three.
 
 This chapter says what kind of language Emela is, how to install it, and what a small program in it looks like. The rest of the book takes the pieces of that program one at a time.
@@ -153,3 +155,7 @@ The book describes the language as the specification in [emela-lang/spec](https:
 The outputs shown are those of the JS target unless the text says otherwise. `emela run` first writes the command it runs, a line starting with `running`, to standard error; the book leaves that line out.
 
 Chapter 1 starts with data.
+
+---
+
+[Contents](README.md) | [1. Data →](01-data.md)

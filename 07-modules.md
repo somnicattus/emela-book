@@ -1,5 +1,7 @@
 # 7. Modules and packages
 
+[Contents](README.md) | **English** | [日本語](ja/07-modules.md)
+
 The examples so far fit in one file. A real program is split into modules, each with a purpose, and uses code that other people have published. This chapter covers both: how files become modules, how a module decides what others can see, and how a project depends on other projects.
 
 ## One file, one module
@@ -212,3 +214,7 @@ Before a new version of a library is tagged, `emela pome publish --dry-run` comp
 - A Pome is a project with a `Pome.toml`. It is identified by its Git repository and published with Git tags. Dependencies go in `[dependencies]` and `[dev-dependencies]`, and `Pome.lock` fixes their versions.
 
 Chapter 8 writes tests: functions marked `@test`, assertions, and handlers that let a test control the effects of the code it tests.
+
+---
+
+[← 6. Using effects](06-using-effects.md) | [Contents](README.md) | [8. Testing →](08-testing.md)

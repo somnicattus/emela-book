@@ -1,5 +1,7 @@
 # 3. Functions as values
 
+[Contents](README.md) | **English** | [日本語](ja/03-functions-as-values.md)
+
 A function is a value, like a number or a list. It can be passed to another function, returned from one, and stored in a binding. This chapter shows how to write functions as values, how to describe their types, and two ways of calling functions that keep a chain of steps readable: the pipe and method calls.
 
 ## Passing a function
@@ -288,3 +290,7 @@ fn greeting(user: String) -> String {
 - Local functions are declared with `fn` inside a block and can call themselves.
 
 Chapter 4 writes repetition without changing variables: `List.fold`, recursion, the guarantee that makes deep recursion safe, and the `loop` expression.
+
+---
+
+[← 2. Functions and expressions](02-functions.md) | [Contents](README.md) | [4. Repetition without changing values →](04-repetition.md)

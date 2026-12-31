@@ -1,5 +1,7 @@
 # 10. Defining effects and handlers
 
+[Contents](README.md) | **English** | [日本語](ja/10-effects-and-handlers.md)
+
 Chapter 6 used the effects and handlers of the standard library. This chapter shows how to declare your own: `effect` defines an interface of operations, `handler` and `dyn handler` implement them, capability values (`use E`) let you pass a specific handler explicitly without letting it outlive its `with`, handler members open scoped resources on demand, `layer` bundles handlers and handler members together, and labels tell two uses of one effect apart (`[effect]`).
 
 ## Declaring an effect and a handler
@@ -485,3 +487,7 @@ An effect alias (`log <- Logger`) behaves differently: it is not a capability of
 - A capability cannot escape the `with` that created it, whether directly, in a data structure, or captured by a closure, and an error cannot hold one.
 
 Chapter 11 examines the full lifecycle of handlers: how the setup and `release` guarantee deterministic resource cleanup in every outcome.
+
+---
+
+[← 9. Traits](09-traits.md) | [Contents](README.md) | [11. The lifetime of resources →](11-resources.md)

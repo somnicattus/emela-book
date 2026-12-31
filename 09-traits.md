@@ -1,5 +1,7 @@
 # 9. Traits
 
+[Contents](README.md) | **English** | [日本語](ja/09-traits.md)
+
 Since chapter 1, `derive Eq, Ord, Show` has let values be compared with `==` and `<` and formatted inside `#{...}`. Those three names are *traits*. A trait names a set of functions that a type can provide, and lets a generic function require them on a type parameter (`[trait]`).
 
 Traits describe behavior that belongs to a type: how two values compare, how a value turns into text, how it decodes from JSON. Behavior that depends on the world outside, such as printing or talking to a database, is an effect, not a trait (chapter 10).
@@ -387,3 +389,7 @@ Emela keeps traits small on purpose (`[trait.not]`): there are no associated typ
 - `derive` generates ordinary `impl`s for `Eq`, `Ord`, `Show`, `Encode`, `Decode`, `ObjectKey`, and `Shaped`. `Decode` and `ObjectKey` cannot be derived for `opaque` types.
 
 Chapter 10 turns to the other side of abstraction: defining your own effects, handlers, layers, and capabilities.
+
+---
+
+[← 8. Testing](08-testing.md) | [Contents](README.md) | [10. Defining effects and handlers →](10-effects-and-handlers.md)

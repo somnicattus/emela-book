@@ -1,5 +1,7 @@
 # 1. Data
 
+[Contents](README.md) | **English** | [日本語](ja/01-data.md)
+
 An Emela program starts from its data. You say what the values of your problem are, and then write functions that take those values apart and build new ones. This chapter is about the first half: how to define data.
 
 There are three ways to define it.
@@ -332,3 +334,7 @@ Without `derive Eq`, `p == Point(1.0, 2.0)` does not compile, and without `deriv
 - Equality, ordering and display are given to a type with `derive Eq, Ord, Show`.
 
 Chapter 2 writes functions over this data.
+
+---
+
+[← Introduction](00-introduction.md) | [Contents](README.md) | [2. Functions and expressions →](02-functions.md)

@@ -1,5 +1,7 @@
 # 18. How Emela is compiled
 
+[Contents](README.md) | **English** | [日本語](ja/18-compilation.md)
+
 > **Note:** Everything in this chapter describes the *current implementation* of the Emela compiler and its bundled runtime (`[target.impl-hint]`, `[lib.layers]`). None of these internal representations, optimization passes, or `Rootstock` modules are guarantees of the language specification, and any of them may change in future releases.
 
 Chapter 16 showed that the same Emela program produces the same observable results across JavaScript, WebAssembly, and native code, even for cooperative fibers, interruption, `release` unwinding, and local `deadlock` detection. This chapter opens the hood to show how the compiler achieves that: the pipeline from source to target code, how effects and polymorphism are compiled, how suspension is lowered on each target, how Perceus-style reference counting manages memory without a garbage collector on WASM and native, and how the concurrency runtime itself is written once in Emela under `Rootstock`.
@@ -158,3 +160,7 @@ Compiler lowering maps `Std.Queue`, `Std.Semaphore`, and `Std.Generator` handler
 Part III crossed the host boundary: the cross-target guarantees and current differences of JS, WASM, and native (chapter 16), `@external`, `pure fn`, `Io` and `External`, `@export`, entry adapters, and `Rootstock` (chapter 17), and how the current compiler and Emela-written runtime implement the language (chapter 18).
 
 Part IV (chapter 19) brings together the command-line tools — `emela`, Pome, the formatter, the test runner, the profiler, and the language server — as a concise reference.
+
+---
+
+[← 17. External functions](17-external.md) | [Contents](README.md)

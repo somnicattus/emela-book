@@ -1,5 +1,7 @@
 # 16. One program, three targets
 
+[Contents](README.md) | **English** | [日本語](ja/16-targets.md)
+
 Part I and Part II described Emela without asking where a program runs. The reason that works is a central rule of the specification: the same program MUST produce the same observable results on every target (`[target]`). Whether you build for JavaScript, WebAssembly, or native code, numbers wrap the same way, strings count the same characters, tail recursion stays in constant stack space, and tasks switch in the same deterministic FIFO order.
 
 This chapter explains what the three targets have in common, what the specification leaves implementation-defined, how each target builds and runs, how exhaustion behaves on each host, and which features each target does not support yet (`[target]`, `[target.js]`, `[target.wasm]`, `[target.native]`).
@@ -162,3 +164,7 @@ Only code *reachable* from the entry point (`main` and the `@export` functions f
 - Reachability-based checking lets programs share `Platform()` or `Process()` and cross-target modules even when some platform handlers are not yet available on every target.
 
 Chapter 17 looks closely at the boundary itself: `@external`, `pure fn`, host and boundary types, `Io` and `External`, `@export`, entry adapters, and the `Rootstock` layer.
+
+---
+
+[← 15. What the types rule out](15-what-types-rule-out.md) | [Contents](README.md) | [17. External functions →](17-external.md)

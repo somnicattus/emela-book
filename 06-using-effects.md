@@ -1,5 +1,7 @@
 # 6. Using effects
 
+[Contents](README.md) | **English** | [日本語](ja/06-using-effects.md)
+
 A function that prints a line, reads the clock or draws a random number does more than compute its result: it acts on the world outside the program, or depends on it. Emela calls such an ability of a function, to print or to read the clock, an *effect*. The effects a function uses are part of its type, next to its errors, and they are provided from outside: the function says that it needs to print, and the code that calls it decides how printing is done.
 
 That second half is what makes effects useful. The same function can print to the terminal when the program runs and into a list when a test runs, without a change to the function and without passing anything to it by hand.
@@ -221,3 +223,7 @@ Nothing marks the call: `clock.sleep(100)` is written like any other call, and s
 - A call that may wait is written like any other call.
 
 Chapter 7 is about organizing a program into modules, and about using code from other packages.
+
+---
+
+[← 5. Errors](05-errors.md) | [Contents](README.md) | [7. Modules and packages →](07-modules.md)

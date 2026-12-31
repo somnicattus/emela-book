@@ -1,5 +1,7 @@
 # 17. External functions
 
+[Contents](README.md) | **English** | [日本語](ja/17-external.md)
+
 Most Emela programs reach the outside world only through the platform effects of the standard library (`Std.Console`, `Std.Clock`, `Std.FileSystem`, `Std.Tcp`, `Std.Http`), so they stay portable across targets without touching host code directly. When you need a host capability that the standard library does not provide — a native C library, a Node/Bun API, or exposing Emela functions to a host — you cross the boundary with `@external` and `@export` (`[ext]`).
 
 External functions are treated as a last resort and kept behind strict boundaries:
@@ -273,3 +275,7 @@ Chapter 18 looks behind that curtain to explain how the current compiler and its
 - `Rootstock` is the bundled-only, unspecified layer that hides the standard library's internal primitives and runtime from user programs.
 
 Chapter 18 opens the hood of the current compiler: specialization and monomorphization, state machines and generators, Perceus-style reference counting, and the target-independent runtime written in Emela itself.
+
+---
+
+[← 16. One program, three targets](16-targets.md) | [Contents](README.md) | [18. How Emela is compiled →](18-compilation.md)
