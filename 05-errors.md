@@ -4,7 +4,7 @@ Some operations cannot always produce their result: a user may not exist, a stri
 
 A mistake in the program itself, such as dividing by zero, is not an error in this sense. It is a *defect*, which no type mentions and which stops the program. This chapter covers both, and how to tell which one a situation calls for.
 
-There are two tools: `fail` raises an error, and `escape` handles one. Between the two, nothing needs to be written: an error that a function does not handle goes on to its caller.
+`fail` raises an error, and `escape` handles one. Between the two, nothing needs to be written: an error that a function does not handle goes on to its caller.
 
 ## Declaring an error
 
@@ -186,7 +186,60 @@ Both an `Option` and an error say that there may be no result. The standard libr
 
 Converting is short in both directions: `Option.or_fail(opt, err)` from an `Option` to an error, and `Some(f(x)) escape { _ -> None }` from an error to an `Option`.
 
-> **Experimental (`option-error-operators`).** When `option-error-operators` is enabled (`[intro.experimental]`, `[error.not]`), Emela also provides a minimal `Result[A, E]` type (`[api.result]`), the fieldless error `Option.Missing`, and postfix operators for local conversion (`[error.escape]`): `!` diverts `None` or `Err(e)` into `fails`, and `?` / `?T?` rejoin `Option.Missing` or a named error `T` back into `Option` or `Result`. Standard library APIs still use `fails` rather than returning `Result` (`[lib.api-rules]`). When the experimental `ensure` feature (chapter 2) is enabled, `ensure Some(x) = opt instead { fail ... }` also provides a flat way to unpack an `Option` or check a guard and `fail` early.
+### Converting in place
+
+Two postfix operators convert without naming a function (`[error.escape]`). `!` takes the value out of an `Option` or a `Result`, and turns its absence into an error. `?` does the reverse: it turns an error of the expression before it into a value.
+
+```emel
+fn sum_first_two(xs: List[Int]) -> Option[Int] {
+  (List.get(xs, 0)! + List.get(xs, 1)!)?
+}
+
+fn parse_port(text: String) -> Result[Int, ParseError] {
+  Int.parse(text)?ParseError?
+}
+
+fn double(port: Result[Int, ParseError]) -> Int fails ParseError {
+  port! * 2
+}
+
+fn main() {
+  dbg(sum_first_two([3, 4, 5]))
+  dbg(sum_first_two([3]))
+  dbg(parse_port("8080"))
+  dbg(parse_port("http"))
+  dbg(Result.or(parse_port("http"), 80))
+  dbg(double(parse_port("8080")))
+  dbg(List.get([3], 1)!)
+  ()
+}
+```
+
+```console
+$ emela run
+Some(7)
+None
+Ok(8080)
+Err(ParseError(input: "http"))
+80
+16160
+error: Missing
+```
+
+| Written | When there is a value | When there is none |
+|---|---|---|
+| `opt!`, for an `Option` | The contents of `Some` | Fails with `Option.Missing` |
+| `res!`, for a `Result` | The contents of `Ok` | Fails with the error in `Err` |
+| `expr?` | `Some(value)` | `None`, when `expr` fails with `Option.Missing` |
+| `expr?T?` | `Ok(value)` | `Err(e)`, when `expr` fails with the error `T` |
+
+- `Option.Missing` is an error without fields. A function that lets it pass has `Option.Missing` in its errors, as any other error. It does not say what was missing, so `emela lint` warns when a public function fails with it (W3203); `Option.or_fail` gives the failure a name of its own.
+- `?` handles only `Option.Missing`, and `?T?` handles only the error `T`. The other errors of the expression go on to the caller. `?` on an expression that cannot fail with `Option.Missing` does not compile (E3205).
+- `Result[A, E]` is an `enum` with the variants `Ok(A)` and `Err(E)` (`[api.result]`). It is for keeping an outcome as a value, such as in a list or in a field, together with its error. A function that can fail says so with `fails` and does not return a `Result`; the standard library does the same (`[lib.api-rules]`).
+- The module `Result` has the functions `ok` and `err`, which give an `Option`, `or`, which gives a default for `Err`, and `is_ok` and `is_err`.
+- The operators bind more tightly than the operators written before a value or between values: `-x!` is `-(x!)`, and `a! + b!` adds two contents. Two `?` cannot be written next to each other (E1118); write a space or parentheses between them.
+
+> **Experimental (`ensure`).** When `ensure` is enabled (chapter 2), `ensure Some(x) = opt instead { fail ... }` unpacks an `Option`, or checks a guard, and fails early.
 
 ## When an error reaches main
 
@@ -260,6 +313,7 @@ To turn an error into a defect, `panic` in an arm: `load_config(path) escape { _
 - A function's errors are in its type, as `fails A | B`. A function that writes its result type and no `fails` does not fail.
 - `escape` can handle all the errors of an expression, some of them, or turn them into other errors or into values.
 - An error is told apart from others by its tag. Arms match tags, or `_`.
+- Postfix `!` turns `None` or `Err(e)` into an error, and `?` or `?T?` turns an error back into an `Option` or a `Result`.
 - Use an `Option` for a result that may be absent, an error for input that may be wrong, and a defect for a mistake in the program.
 - An error that reaches `main` ends the program with exit code 1; a defect ends it with 101.
 

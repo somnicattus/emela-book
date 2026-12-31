@@ -4,7 +4,7 @@ Chapter 6 showed that `clock.sleep(100)` looks like any other call, even though 
 
 ## `suspend fn`, `Async` and `Immediate`
 
-Only a declaration without a body says that something may suspend: a `suspend fn` operation or `suspend handler` member of an `effect` (`[effect.decl]`), or an `@external suspend fn` (`[ext.decl]`). A handler implements a `suspend fn` operation with plain `fn` and returns its result directly — there is no `resume` parameter and no exposed continuation (`[effect.handler]`):
+Only a declaration without a body says that something may suspend: a `suspend fn` operation or a `suspend dyn handler` member of an `effect` (`[effect.decl]`), or an `@external suspend fn` (`[ext.decl]`). A handler implements a `suspend fn` operation with plain `fn` and returns its result directly — there is no `resume` parameter and no exposed continuation (`[effect.handler]`, `[effect.dyn-handler]`):
 
 ```emel
 import Std.Clock.{Clock}
@@ -19,10 +19,13 @@ handler InstantDelay: Delay {
   }
 }
 
-handler RealDelay: Delay {
-  fn pause(ms) {
-    clock <- Clock
-    clock.sleep(ms)
+dyn handler RealDelay() -> Delay {
+  with clock = Clock {
+    provide {
+      fn pause(ms) {
+        clock.sleep(ms)
+      }
+    }
   }
 }
 
@@ -50,15 +53,15 @@ $ emela run
 
 - `step` calls `delay.pause(50)` with ordinary call syntax, and its signature writes only `uses { Delay }`. Whether a function can suspend follows from the effects in its `R`.
 - In `handler InstantDelay`, `fn pause(_)` returns `()` on the spot. Writing `suspend fn` inside a handler implementation is a compile error (E4017); whether the body may suspend is already fixed by the `effect` declaration.
-- The handler decides whether any call actually suspends. `InstantDelay` calls nothing suspending, so when `with InstantDelay { step(41) }` provides `Delay`, `Delay` is removed from `R` and nothing non-`Immediate` is added; the whole expression is `Immediate` and passes `run_immediate`. By contrast, `RealDelay` calls `clock.sleep(ms)`, so `Clock` stays in its requirements, and `with RealDelay { step(41) }` cannot be passed to `run_immediate`.
+- The handler decides whether any call actually suspends. `InstantDelay` calls nothing suspending, so when `with InstantDelay { step(41) }` provides `Delay`, `Delay` is removed from `R` and nothing non-`Immediate` is added; the whole expression is `Immediate` and passes `run_immediate`. By contrast, `RealDelay` requires `Clock`, whose `sleep` can suspend, so `with RealDelay() { step(41) }` has `Clock` in its `R` and cannot be passed to `run_immediate`.
 - `Async` is a host effect that represents waiting on a completion of the host (`[effect.async]`, `[effect.host]`). Users cannot write a handler for `Async` or obtain it with `<-` or `use`; only the host provides it (to `main`, tests, and exports). Only an `@external suspend fn` requires `Async` (and any set containing `Async` also contains `Io`, `[effect.host-access]`). Built-in suspending handlers that coordinate work inside Emela — `Tasks`, `Task.Background`, `Semaphore`, `Queue`, and `Generator` — do **not** require `Async`.
 - An ordinary `fn` operation cannot suspend (`[effect.decl]`): its body must either have an `Immediate` `R` or contain no call that may suspend (E4303).
 
 ### Enforcing `Immediate`
 
-Some places, notably callbacks passed to host functions (chapter 17), cannot suspend. Instead of marking every function and call in the language, Emela expresses "must not suspend" with the built-in effect-set constraint `R: Immediate` (`[type.effect-bound]`):
+In some places, code must not suspend. For example, a function that reads a state, calls the function it was given, and then writes the state may need that no other task changes the state in between. Instead of marking every function and call in the language, Emela expresses "must not suspend" with the built-in effect-set constraint `R: Immediate` (`[type.effect-bound]`):
 
-- An effect is `Immediate` when it has no `suspend fn`, no `suspend handler` member, and is not `Async`. `Io`, `External`, and host kinds (`ProcessHost`, `PageHost`, `[effect.host-kind]`) are all `Immediate`.
+- An effect is `Immediate` when it has no `suspend fn`, no `suspend dyn handler` member, and is not `Async`. `Io`, `External`, and host kinds (`ProcessHost`, `PageHost`, `[effect.host-kind]`) are all `Immediate`.
 - An effect set is `Immediate` when all of its elements are `Immediate` (the empty set is `Immediate`).
 
 Passing a function that uses `Clock` (whose `sleep` is a `suspend fn`) to `run_immediate` does not compile:
@@ -109,7 +112,7 @@ Because fibers switch cooperatively, scheduling is simple and deterministic (`[t
   - A waiting task becomes runnable when its wait is answered (when several waits are answered at once, such as closing a `Queue` or finishing a task joined by several waiters, they wake in the order they started waiting).
   - A waiting task that is interrupted becomes runnable at that point.
 - When switching tasks, the runtime may take completions delivered by the host (after a bounded number of switches, so tasks that keep waking each other cannot starve the host — except inside a `with` whose `R` is `Immediate`, which runs to completion first).
-- A *suspension point* is a call of a `suspend fn` operation, a call of an `@external suspend fn`, or the opening of a `suspend handler` member. Interruptions take effect there.
+- A *suspension point* is a call of a `suspend fn` operation, a call of an `@external suspend fn`, or the opening of a `suspend dyn handler` member. Interruptions take effect there.
 
 Any stretch of code with no call that can suspend runs *atomically* with respect to other tasks:
 
@@ -168,7 +171,7 @@ Both fetches overlap: `orders` finishes at 40ms, `user` finishes at 100ms, and t
 - When the body of `with tasks = Tasks()` returns a value, any tasks still running are interrupted in start order, and `Tasks`'s `release` waits until every task has unwound (including its own `release`s).
 - If any task fails (with `fail` or a defect), its siblings are interrupted in start order, followed by the body at its next suspension point; the `with` ends with that failure after all tasks have unwound. If multiple tasks fail, the first becomes the result and the rest appear as notes (`note: another task also failed: <cause>`).
 - A group closes when its body ends or a task fails. Calling `start` on a closed group is a defect (`tasks were used after they closed`).
-- `Task[A]` is declared `@external pub type Task[A] uses Tasks`, a *capability-bound type* (`[type.rules]`): it carries the group's capability in its type, so a `Task[A]` cannot leave the `with` of its group.
+- `Task[A]` is declared `@intrinsic pub type Task[A] uses Tasks`, a *capability-bound type* (`[type.rules]`): it carries the group's capability in its type, so a `Task[A]` cannot leave the `with` of its group.
 - The `E` and `R` of `Tasks()` are inferred from the tasks started in it and fixed *outside* its `with` (`[task.group]`). Because of this:
   - A task cannot use the capability of its own `Tasks()` (nor `Tasks` by name, E4405). A task therefore does not start siblings and does not join a `Task` of its own group: the body joins the tasks, or a task opens a `Tasks()` of its own, communicates with the body through a `Queue`, or uses an outer `Tasks()`.
   - A helper function that starts tasks in a caller's group takes a capability parameter with set type parameters `E` and `R`, listing the effects its own tasks need (`fn crawl[E, R](tasks: use Tasks[E, { Http, R }], url: String) -> ()`). A group with larger `E` or `R` satisfies a requirement for smaller ones.
@@ -353,7 +356,7 @@ There is no function that interrupts a single task by handle. Interruption comes
 
 When nothing can run and nothing can wake what waits, it is *exhaustion*, which is a **defect** (`[dyn.suspend]`, `[dyn.defect]`):
 
-- **Local exhaustion (`deadlock`).** Every `with` watches the code inside it (its inits and releases, its body, the tasks of any `Tasks()` / `Task.Background` made inside it, and the bodies of any `Generator`s made inside it). When all of that code waits, and every wait is for something made by that `with` or a `with` inside it, nothing from outside can ever wake it — because capabilities cannot leave their `with` (`[effect.escape]`). The innermost such `with` immediately closes everything inside it and ends with the defect `deadlock`, regardless of what else is running outside it.
+- **Local exhaustion (`deadlock`).** Every `with` watches the code inside it (its setups and releases, its body, the tasks of any `Tasks()` / `Task.Background` made inside it, and the bodies of any `Generator`s made inside it). When all of that code waits, and every wait is for something made by that `with` or a `with` inside it, nothing from outside can ever wake it — because capabilities cannot leave their `with` (`[effect.escape]`). The innermost such `with` immediately closes everything inside it and ends with the defect `deadlock`, regardless of what else is running outside it.
 - **Global exhaustion.** When the host reports that it will deliver no more completions while calls to `@external suspend fn` are still waiting, each such call ends with the defect ``the host will not complete `f` `` (naming the external function), in the order they started waiting.
 - **Virtual time is not exhausted.** A wait on `TestClock` advances the clock when nothing else can run, rather than triggering exhaustion (`[effect.state]`).
 
@@ -516,7 +519,7 @@ When `Seq.take(3)` stops after the third value, closing the generator interrupts
 
 ## Summary
 
-- Only declarations (`suspend fn`, `suspend handler`, `@external suspend fn`) mark suspension; functions, calls, and handler implementations carry no `suspend` keyword or `resume` parameter.
+- Only declarations (`suspend fn`, `suspend dyn handler`, `@external suspend fn`) mark suspension; functions, calls, and handler implementations carry no `suspend` keyword or `resume` parameter.
 - `Async` is required only by `@external suspend fn`; `Tasks`, `Task.Background`, `Semaphore`, `Queue`, and `Generator` do not require `Async`. `R: Immediate` statically forbids suspension where it would be wrong.
 - Tasks run cooperatively on single-threaded fibers in FIFO order without fairness yields: a task runs until it waits or ends, and stretches without suspending calls run atomically.
 - Every task lives inside `Tasks()` (interrupts leftovers on exit, cancels siblings on failure, closes on exit or failure, and forbids tasks from using their own `Tasks` capability) or `Task.Background` (waits for tasks to finish, never closes, and routes failures to `on_failure`).

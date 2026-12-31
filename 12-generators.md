@@ -69,14 +69,14 @@ $ emela run
 |---|---|
 | `Seq.from_list(xs)` | Yields the elements of `xs` in order |
 | `Seq.map(seq, f)` | Yields `f(x)` for each element |
-| `Seq.filter(seq, keep)` | Yields elements for which `keep(x)` is `True` |
+| `Seq.filter(seq, f)` | Yields the elements for which `f(x)` is `True` |
 | `Seq.take(seq, n)` | Yields the first `n` elements and closes `seq` (for `n <= 0`, never starts `seq`) |
-| `Seq.scan(seq, init, f)` | Yields `(acc, x)` after updating `acc` with `f(acc, x)` for each element |
+| `Seq.scan(seq, from, f)` | Yields `(acc, x)` for each element, after updating `acc`, which starts as `from`, with `f(acc, x)` |
 | `Seq.to_list(seq)` | Collects all yielded elements into a `List` |
-| `Seq.find(seq, matches)` | Returns the first matching element as `Option` and closes `seq` |
-| `Seq.fold(seq, init, f)` | Folds the elements from the front |
+| `Seq.find(seq, f)` | Returns the first element for which `f(x)` is `True` as an `Option`, and closes `seq` |
+| `Seq.fold(seq, from, f)` | Folds the elements from the front, starting from `from` |
 
-The callback functions `f`, `keep`, and `matches` passed to `Seq` functions are pure (`fails {} uses {}`). When a transformation needs effects or errors, write a generator with `for` that yields the transformed values instead.
+The functions `f` passed to `Seq` functions are pure (`fails {} uses {}`). When a transformation needs effects or errors, write a generator with `for` that yields the transformed values instead.
 
 ## Writing a generator (`Yield` and `Generator`)
 
@@ -100,9 +100,9 @@ pub effect Generator[Y, I, A, E] {
 }
 
 @intrinsic
-pub handler Generator[Y, I, A, E, R](
+pub dyn handler Generator[Y, I, A, E, R](
   body: fn(use Yield[Y, I], I) -> A fails E uses { R },
-): Generator[Y, I, A, E]
+) -> Generator[Y, I, A, E]
 ```
 
 A producer takes a `use Yield[Y, I]` capability and calls `out.yield(value)` whenever it has a value ready; the consumer opens `Generator` in a `with` and drives it with `g.next(input)`:
@@ -217,20 +217,18 @@ effect Source {
   fn next_line(index: Int) -> Option[String]
 }
 
-handler OpenSource: Source {
-  init {
-    console <- Console
+dyn handler OpenSource() -> Source {
+  with console = Console {
     console.print_line("source opened")
-    Self
-  }
+    provide {
+      fn next_line(index) {
+        if index < 5 { Some("line #{index}") } else { None }
+      }
 
-  release {
-    console <- Console
-    console.print_line("source closed")
-  }
-
-  fn next_line(index) {
-    if index < 5 { Some("line #{index}") } else { None }
+      release {
+        console.print_line("source closed")
+      }
+    }
   }
 }
 
@@ -266,8 +264,8 @@ got: ["line 0", "line 1"]
 ```
 
 - When `Seq.take(2)` stops pulling after `"line 1"`, its `Generator`'s `release` interrupts `stream_lines` at the suspended `out.yield("line 1")` call and unwinds its `with OpenSource()` block, printing `"source closed"` before `to_list` returns.
-- If a generator is opened and closed without `next` ever being called (as in `Seq.take(stream_lines, 0)`), `body` never starts, so `OpenSource`'s `init` never runs either.
-- A handler's `release` is forbidden from using a `Yield` capability directly (E4016, `[effect.handler]`). While a generator is being closed, no further `next` call can arrive. If a `release` nevertheless reaches a `yield` indirectly — by calling an operation of some other effect whose handler holds the generator's `Yield` capability — that `yield` waits forever with nothing inside the `with` able to wake it. Emela detects this immediately as *local exhaustion* (`deadlock`, `[dyn.suspend]`), which chapter 13 covers in full.
+- If a generator is opened and closed without `next` ever being called (as in `Seq.take(stream_lines, 0)`), `body` never starts, so the setup of `OpenSource` never runs either.
+- A handler's `release` is forbidden from using a `Yield` capability directly (E4016, `[effect.dyn-handler]`). While a generator is being closed, no further `next` call can arrive. If a `release` nevertheless reaches a `yield` indirectly — by calling an operation of some other effect whose handler holds the generator's `Yield` capability — that `yield` waits forever with nothing inside the `with` able to wake it. Emela detects this immediately as *local exhaustion* (`deadlock`, `[dyn.suspend]`), which chapter 13 covers in full.
 
 ## Summary
 

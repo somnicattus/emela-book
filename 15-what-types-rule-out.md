@@ -33,10 +33,10 @@ In a function type `fn(A) -> B fails E uses { R }`, what an omitted `fails` or `
 | Position | Meaning when omitted |
 |---|---|
 | Inside a parameter type (`f: fn(A) -> B`, `fs: List[fn(A) -> B]`) | Any errors or effects (a hidden set variable that propagates to the caller) |
-| Return type, binding annotation, anonymous function parameter, `fn` parameter in an `impl` or `handler` | Inferred from the body, from the type expected of the anonymous function, or from the declaration it implements |
-| Inside a declaration (`type`, `enum`, `error`, `handler`, `effect`, `trait`, `const`, and the parameters of an `init` or a `layer`) | Empty (pure) |
+| Return type, binding annotation, anonymous function parameter, parameter of an `fn` in an `impl` or a handler | Inferred from the body, from the type expected of the anonymous function, or from the declaration it implements |
+| Inside a declaration (`type`, `enum`, `error`, `effect`, `trait`, `const`, and the parameters of a `dyn handler` or a `layer`) | Empty (pure) |
 
-This split lets higher-order functions like `List.map` accept both pure and effectful callbacks without extra syntax, while preventing data structures and effect operations from hiding effects. To store an effectful function in a `type`, expose its error and effect sets as type parameters:
+This split lets higher-order functions like `List.map` accept both pure and effectful functions without extra syntax, while preventing data structures and effect operations from hiding effects. To store an effectful function in a `type`, expose its error and effect sets as type parameters:
 
 ```emel
 import Std.Console.{Console, SystemConsole}
@@ -84,13 +84,13 @@ Whether a type parameter stands for an ordinary type, an error set, or an effect
 
 ### Subtracting from sets in generic functions
 
-Both `escape` and `with` subtract what they handle from `E` and `R`, but neither can subtract from an *opaque* set variable (`[error.escape]`, `[effect.with]`). In `fn run(f: fn() -> ()) { with ConsoleLogger { f() } }`, the hidden effect set of `f` stays in `run`'s `R` even though `ConsoleLogger` is provided inside.
+Both `escape` and `with` subtract what they handle from `E` and `R`, but neither can subtract from an *opaque* set variable (`[error.escape]`, `[effect.with]`). In `fn run(f: fn() -> ()) { with SilentLogger { f() } }`, the hidden effect set of `f` stays in `run`'s `R` even though `SilentLogger` is provided inside.
 
 To remove a specific error or effect in the type as well, name it next to a set type parameter so it sits outside the variable:
 
 ```emel
 fn run[R](f: fn() -> () uses { Logger, R }) -> () uses { R } {
-  with ConsoleLogger { f() }
+  with SilentLogger { f() }
 }
 ```
 
@@ -102,7 +102,7 @@ In the `Endpoint` example above, `pure_echo` (with empty `E` and `R`) is placed 
 
 - A function with a smaller `E` or `R` can be used anywhere a function with a larger `E` or `R` is expected. A pure function fits any error or effect set.
 - When functions with different `E` or `R` meet at branches of an `if` or `match`, or as elements of a list, their `E` and `R` are joined by set union.
-- Inside the parameter position of a function type, containment reverses. A runner that accepts a callback using `Console` (`fn(fn() -> Int uses { Console }) -> Int`) can be passed where a runner taking only a pure callback (`fn(fn() -> Int uses {}) -> Int`) is expected: anyone calling it through the expected type can only supply a pure callback, which the runner already accepts.
+- Inside the parameter position of a function type, containment reverses. A runner that accepts a function using `Console` (`fn(fn() -> Int uses { Console }) -> Int`) can be passed where a runner taking only a pure function (`fn(fn() -> Int uses {}) -> Int`) is expected: anyone calling it through the expected type can only supply a pure function, which the runner already accepts.
 - Inside the type arguments of a named type (`Endpoint[E, R]`), sets match by equality: `Endpoint[{}, {}]` and `Endpoint[BadInput, Console]` are distinct types, while `Endpoint(handle: pure_echo)` works because `pure_echo` itself is checked against the expected function type `fn(String) -> String fails BadInput uses { Console }`.
 
 Containment of `E` and `R` is the only form of subtyping in Emela (`[type.not]`). Value types themselves have no subtyping.
@@ -113,11 +113,11 @@ Two built-in constraints restrict what an effect set `R` may contain (`[type.eff
 
 - **`R: Immediate`** (chapter 13) guarantees that an expression completes on the spot without suspending:
   - Every `fn` operation of an `effect` (and every non-`suspend` handler member) is checked so callers can trust that calling it will never suspend, regardless of which handler is installed.
-  - Callbacks passed to `@external` functions default to `Immediate` (and any written `uses` clause on them must also be `Immediate`), so host code that expects synchronous return can never receive a suspending callback.
+  - A function that takes `f: fn() -> A uses { R }` with `R: Immediate` can call `f` between reading a state and writing it, and no other task changes the state in between (chapter 13).
   - Because `Immediate` is computed from the elements of `R` (with `Io`, `External`, and host kinds `ProcessHost` and `PageHost` all `Immediate`), a handler that calls nothing suspending removes its effect without adding `Async`, and built-in `Tasks`, `Queue`, `Semaphore`, and `Generator` do not require `Async`, the same generic code works in both suspending and non-suspending contexts without duplicating functions.
 - **`R: Pure`** guarantees that an effect set contains *no effects at all* — only host kinds (or nothing). Any `Pure` set is automatically `Immediate`, and no user effect, capability, `Io`, `Async`, or `External` is `Pure`.
   - Because a handler removes its module's `External` but *not* `Io` (`[effect.host-access]`), opening `SystemConsole` or any other host handler keeps `Io` in `R`. As a result, a pure function (`E` and `R` empty) genuinely cannot reach the host.
-  - Where the language requires purity — `const` initializers, `layer` item arguments, function types written with `uses {}`, function types inside declarations, pure `trait` implementations, and callbacks passed to `@external pure fn` (chapter 17) — attempting to open a host handler is a compile error (E4301 / E4302).
+  - Where the language requires purity — `const` initializers, `layer` item arguments, function types written with `uses {}`, function types inside declarations, and pure `trait` implementations — attempting to open a host handler is a compile error (E4301 / E4302).
 
 ## Capabilities that cannot leak
 
@@ -125,7 +125,7 @@ Capabilities (`use E`) and capability-bound types (`type Handle uses Files`, `Ta
 
 - Calling an operation on a capability adds *that capability*, not the effect name `E`, to `R`. A capability is never widened to its effect name, so only the specific `with` that created it can remove it from `R`.
 - An item `x = E` (chapter 10) gives a capability that already exists a second *identity*, `x`. The types track identities, so `x` obeys the same rule as a capability made by that `with`: its calls add `x` to `R`, that `with` removes it, and `x` cannot leave the `with`, although the handler behind it lives longer.
-- Returning a capability (such as `use Yield` from chapter 12), returning a capability-bound value like `Task[A]`, returning a closure that captures one, or raising an error whose field holds one out of its `with` does not compile:
+- Returning a capability (such as `use Yield` from chapter 12), returning a capability-bound value like `Task[A]`, or returning a closure that captures one out of its `with` does not compile (E4405), and an `error` cannot declare a field that holds a capability (E4411):
 
 ```emel
 import Std.Task.{Tasks}
@@ -153,11 +153,11 @@ error[E4405]: capability `tasks` leaves the `with` that made it
 1 error
 ```
 
-- Passing a capability (or a capability-bound value) as an argument to another handler's `init` records it in `captures(H)` and keeps it in the `R` of that handler's `with` (`[type.rules]`, chapters 10 and 14), so wrapping a capability inside a handler field can never launder its lifetime or hide it from `Immediate` / `Pure` checks.
+- Passing a capability (or a capability-bound value) as an argument to another handler records it in `captures(H)` and keeps it in the `R` of that handler's `with` (`[type.rules]`, chapters 10 and 14), so wrapping a capability inside a handler can never launder its lifetime or hide it from `Immediate` / `Pure` checks.
 - Trying to store a capability in an outer `State` or pass it to an outer handler operation also fails to type check, because the outer type was fixed before the inner `with` existed.
 - A function type with a capability parameter (`fn(use ReadFile) -> String`) quantifies over an unknown capability set, so a closure passed to it can call operations on the capability while running, but cannot return it or smuggle it out.
 
-Together with `init` and `release` (chapter 11), these rules eliminate use-after-close bugs at compile time.
+Together with the setup and `release` of a `dyn handler` (chapter 11), these rules eliminate use-after-close bugs at compile time.
 
 ## Exhaustiveness and refutability
 
@@ -213,12 +213,12 @@ The guarantees above stay predictable because of what Emela chooses *not* to inc
 - Every expression has a triple `(T, E, R)`: value type, error set, and effect set. All errors must be handled or declared in `fails`; all effects must be provided by `main` or a test.
 - Omitted `fails` and `uses` clauses are polymorphic in function parameters, inferred in return types and bindings, and empty inside declarations.
 - Containment lets functions with smaller `E` and `R` be used where larger sets are expected, reversing inside function parameters, with no general subtyping on value types.
-- `Immediate` prevents suspending code from entering non-suspending operations or host callbacks; `Pure` and `Io` prevent code required to be pure from reaching the host.
+- `Immediate` prevents suspending code from entering operations and functions that must not suspend; `Pure` and `Io` prevent code required to be pure from reaching the host.
 - Capability tracking (including `captures(H)`) ensures neither capabilities (`use E`) nor capability-bound values (`Task[A]`) can outlive their `with`.
 - Exhaustive `match`, irrefutable bindings and `for` patterns, and exact error subtraction in `escape` ensure no unhandled case silently slips through.
 
 ## The end of Part II
 
-Part II covered the foundation of the language: traits and `derive`, defining your own effects, handlers, and layers, deterministic resource cleanup with `init` and `release`, generators and `for`, suspension and structured concurrency, designing programs by composition, and the guarantees of the type and effect system.
+Part II covered the foundation of the language: traits and `derive`, defining your own effects, handlers, and layers, deterministic resource cleanup with `release`, generators and `for`, suspension and structured concurrency, designing programs by composition, and the guarantees of the type and effect system.
 
 Part III crosses the boundary to the host and targets: how the same program runs on JavaScript, WebAssembly, and native, how `@external` and `@export` bridge Emela to host code, and how the current compiler implements these features. Chapter 16 begins with the three targets.

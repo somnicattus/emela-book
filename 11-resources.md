@@ -2,11 +2,11 @@
 
 Memory in Emela is managed automatically, and when a value's memory is freed is unspecified (`[dyn.memory]`). External resources such as database connections, open files, network sockets, and semaphore permits cannot wait for memory to be reclaimed: they must be acquired at a clear point and released promptly, even when something fails.
 
-Emela ties resource lifetimes to `with`, not to values. There are no destructors attached to data types. Instead, a resource is a handler whose `init` acquires it on entering `with` and whose `release` cleans it up on leaving `with` (`[effect.handler]`, `[dyn.with]`).
+Emela ties resource lifetimes to `with`, not to values. There are no destructors attached to data types. Instead, a resource is a `dyn handler` whose setup acquires it on entering `with` and whose `release` cleans it up on leaving `with` (`[effect.dyn-handler]`, `[dyn.with]`).
 
-## `init` and `release`
+## Setup, `provide` and `release`
 
-Every handler can declare an `init` block and a `release` block:
+Chapter 10 showed that the body of a `dyn handler` runs on entering the `with`, up to its `provide`. A `provide` can also contain one `release` block, which runs on leaving it:
 
 ```emel
 import Std.Console.{Console, SystemConsole}
@@ -17,23 +17,20 @@ effect Session {
   fn query(sql: String) -> String fails Broken
 }
 
-handler FakeSession(name: String): Session {
-  init(name: String) {
-    console <- Console
-    console.print_line("init #{name}")
-    Self(name:)
-  }
+dyn handler FakeSession(name: String) -> Session {
+  with console = Console {
+    console.print_line("open #{name}")
+    provide {
+      fn query(sql) {
+        console.print_line("#{name}: #{sql}")
+        if sql == "BAD" { fail Broken }
+        "ok"
+      }
 
-  release {
-    console <- Console
-    console.print_line("release #{self.name}")
-  }
-
-  fn query(sql) {
-    console <- Console
-    console.print_line("#{self.name}: #{sql}")
-    if sql == "BAD" { fail Broken }
-    "ok"
+      release {
+        console.print_line("release #{name}")
+      }
+    }
   }
 }
 
@@ -59,26 +56,92 @@ fn main() {
 
 ```console
 $ emela run
-init s1
+open s1
 s1: SELECT 1
 release s1
 result: ok
-init s2
+open s2
 s2: BAD
 release s2
 result: recovered
 ```
 
-In the second block, `s.query("BAD")` fails with `Broken`, and `FakeSession`'s `release` runs *before* `escape` outside the `with` catches the error. The pairing between `init` and `release` is structural:
+In the second block, `s.query("BAD")` fails with `Broken`, and `FakeSession`'s `release` runs *before* `escape` outside the `with` catches the error.
 
-- A handler value can be constructed only inside its own `init`, so there is no way to obtain a handler without entering a `with`.
+The body of a `dyn handler` reads from top to bottom in the order it runs: the setup, then the body of the `with` at the `provide`, then the `release` block, and then the `release`s of the `with`s around the `provide`, from the inside out. The operations and `release` capture what the setup bound, so the resource is an ordinary local binding, visible only inside the handler. The pairing between the setup and `release` is structural:
+
+- A handler can be used only through a `with` that opens it, so there is no way to skip its setup or its `release`.
 - A capability cannot leave the `with` that created it (chapter 10), so no code can touch the resource after `release` has run.
 - `release` runs once on leaving the `with`, however the body ends: normal value, `fail`, defect (`panic` or failed `assert`), or interruption (chapters 12 and 13).
-- A handler implementing several effects (`handler H: A + B`) runs its `init` once and its `release` once.
+- A handler implementing several effects (`dyn handler H(...) -> A + B`) runs its setup once and its `release` once.
+
+### Every path reaches a `provide`
+
+A setup can branch, and each branch of an `if` or a `match` may have a `provide` of its own, with different operations and a different `release`:
+
+```emel
+import Std.Console.{Console, SystemConsole}
+
+error NoSpace(needed: Int) derive Show
+
+effect Cache {
+  fn describe() -> String
+}
+
+dyn handler SizedCache(size: Int) -> Cache {
+  if size > 1000 { fail NoSpace(needed: size) }
+  if size == 0 {
+    provide {
+      fn describe() {
+        "disabled"
+      }
+    }
+  } else {
+    with console = Console {
+      provide {
+        fn describe() {
+          "#{size} entries"
+        }
+
+        release {
+          console.print_line("freed #{size} entries")
+        }
+      }
+    }
+  }
+}
+
+fn describe(size: Int) -> String fails NoSpace uses { Console, Io } {
+  with cache = SizedCache(size:) { cache.describe() }
+}
+
+fn main() {
+  with SystemConsole {
+    console <- Console
+    console.print_line(describe(0))
+    console.print_line(describe(10))
+    console.print_line(describe(5000))
+  }
+}
+```
+
+```console
+$ emela run
+disabled
+freed 10 entries
+10 entries
+error: NoSpace(needed: 5000)
+$ echo $?
+1
+```
+
+- Every path through the setup ends with a `provide { ... }` or with an expression of type `Never`, such as `fail` or `panic`. Anything else does not compile (E4019), and neither does a `provide` anywhere but at the end of a path (E4018).
+- When the setup ends without reaching a `provide`, as it does for `5000`, the body of the `with` does not run, and no `release` block runs.
+- The errors of the setup are errors of the `with` that opens the handler. They are inferred, or declared after the effects (`-> Cache fails NoSpace`). On a `pub dyn handler`, `emela lint` asks for the declaration (W3003).
 
 ### `release` cannot fail
 
-The error set `E` of `release` must be empty (`[effect.handler]`). Leaving a `with` may already be unwinding an error or defect, so cleanup cannot introduce a typed error of its own:
+The error set `E` of `release` must be empty (E4007). Leaving a `with` may already be unwinding an error or defect, so cleanup cannot introduce a typed error of its own:
 
 ```emel
 error CloseFailed
@@ -91,13 +154,15 @@ fn close_raw() -> () fails CloseFailed {
   fail CloseFailed
 }
 
-handler RawFile: File {
-  release {
-    close_raw()
-  }
+dyn handler RawFile() -> File {
+  provide {
+    fn read() {
+      "data"
+    }
 
-  fn read() {
-    "data"
+    release {
+      close_raw()
+    }
   }
 }
 ```
@@ -105,11 +170,11 @@ handler RawFile: File {
 ```console
 $ emela check
 error[E4007]: `release` of handler `RawFile` cannot fail, but this may fail with error `CloseFailed`
-    ╭─[ src/main.emel:13:5 ]
+    ╭─[ src/main.emel:18:7 ]
     │
- 13 │     close_raw()
-    │     ─────┬─────
-    │          ╰───────
+ 18 │       close_raw()
+    │       ─────┬─────
+    │            ╰───────
 ────╯
    = help: handle it with `escape`, or turn it into a defect with `panic`
 
@@ -118,16 +183,16 @@ error[E4007]: `release` of handler `RawFile` cannot fail, but this may fail with
 
 If cleanup calls something that can fail, handle the error inside `release` with `escape` (for example, logging it and continuing), or turn it into a defect with `panic`. The return value of `release` is discarded, so its type does not matter. Unlike a `fn` operation, `release` is allowed to call `suspend fn` operations (chapter 13) and is not interrupted while it runs, though it must not use a capability of `Yield` (E4016, chapter 12).
 
-## Order of initialization and release
+## Order of setup and release
 
 A `with` with several items (`with H1, ..., Hn { body }`) runs in four steps (`[dyn.with]`):
 
-1. Evaluate the arguments of `H(arguments)` and parameterized layers `L(arguments)` from left to right outside the `with`, before any `init` runs (for a parameterized layer, its arguments are evaluated once when at least one expanded item is not overridden, and then the pure argument expressions of its items are evaluated). Effects provided by items of this `with` are not in scope for the arguments. If an unnamed item is overridden by a later item for the same effect, its arguments are still type-checked but are not evaluated, and its `init` never runs (`[effect.with]`).
-2. Sort the items by their requirements and run each `init` once. Any unnamed item whose effect satisfies `requires(H)` of another item in the same `with` initializes first, keeping the written order where requirements do not constrain it (named items provide nothing by name, so they do not satisfy requirements, and capabilities passed via `captures(H)` come from outside the `with` and do not affect initialization order). A handler member item (`E.M(...)` or `c.M(...)`, with or without `x =`, or inside a `layer`) is ordered only by `E` or `c`, not by the inner handler's requirements. An item that binds an effect (`x = E`) or provides one from another effect or label (`X by Y`, chapter 10) comes after the item that provides that effect; it has no `init` of its own, and nothing to release.
+1. Evaluate the arguments of `H(arguments)` and parameterized layers `L(arguments)` from left to right outside the `with`, before any setup runs (for a parameterized layer, its arguments are evaluated once when at least one expanded item is not overridden, and then the pure argument expressions of its items are evaluated). Effects provided by items of this `with` are not in scope for the arguments. If an unnamed item is overridden by a later item for the same effect, its arguments are still type-checked but are not evaluated, and its setup never runs (`[effect.with]`).
+2. Sort the items by their requirements and run each setup once. Any unnamed item whose effect satisfies `requires(H)` of another item in the same `with` is opened first, keeping the written order where requirements do not constrain it (named items provide nothing by name, so they do not satisfy requirements, and capabilities passed via `captures(H)` come from outside the `with` and do not affect the order). A handler member item (`E.M(...)` or `c.M(...)`, with or without `x =`, or inside a `layer`) is ordered only by `E` or `c`, not by the requirements of the member's implementation. An item that binds an effect (`x = E`) or provides one from another effect or label (`X by Y`, chapter 10) comes after the item that provides that effect; it has no setup of its own, and nothing to release.
 3. Evaluate the body.
-4. Run the `release`s in the reverse order of initialization, then return the outcome of the body (value, error, defect, or interruption).
+4. Run the `release`s in the reverse order of the setups, then return the outcome of the body (value, error, defect, or interruption).
 
-Because `release` runs in reverse initialization order, a handler's `release` can safely use any effect from `requires(H)`: the handlers that provide those effects are still active and will be released only afterward.
+Because `release` runs in reverse order, a handler's `release` can safely use any effect from `requires(H)`: the handlers that provide those effects are still active and will be released only afterward.
 
 ```emel
 import Std.Console.{Console, SystemConsole}
@@ -142,39 +207,36 @@ effect Db {
   fn ping() -> String
 }
 
-handler EnvConfig: Config {
-  init {
-    console <- Console
-    console.print_line("init Config")
-    Self
-  }
+dyn handler EnvConfig() -> Config {
+  with console = Console {
+    console.print_line("open Config")
+    provide {
+      fn dsn() {
+        "db://local"
+      }
 
-  release {
-    console <- Console
-    console.print_line("release Config")
-  }
-
-  fn dsn() {
-    "db://local"
+      release {
+        console.print_line("release Config")
+      }
+    }
   }
 }
 
-handler LiveDb(url: String): Db {
-  init(should_fail: Bool) {
-    cfg <- Config
-    console <- Console
-    console.print_line("init Db (#{cfg.dsn()})")
+dyn handler LiveDb(should_fail: Bool) -> Db fails ConnectFailed {
+  cfg <- Config
+  url = cfg.dsn()
+  with console = Console {
+    console.print_line("open Db (#{url})")
     if should_fail { fail ConnectFailed }
-    Self(url: cfg.dsn())
-  }
+    provide {
+      fn ping() {
+        "pong from #{url}"
+      }
 
-  release {
-    console <- Console
-    console.print_line("release Db (#{self.url})")
-  }
-
-  fn ping() {
-    "pong from #{self.url}"
+      release {
+        console.print_line("release Db (#{url})")
+      }
+    }
   }
 }
 
@@ -186,7 +248,7 @@ fn main() {
       db <- Db
       console.print_line(db.ping())
     }
-    console.print_line("--- init fails ---")
+    console.print_line("--- setup fails ---")
     with LiveDb(should_fail: True), EnvConfig() {
       db <- Db
       console.print_line(db.ping())
@@ -200,26 +262,26 @@ fn main() {
 ```console
 $ emela run
 --- success ---
-init Config
-init Db (db://local)
+open Config
+open Db (db://local)
 pong from db://local
 release Db (db://local)
 release Config
---- init fails ---
-init Config
-init Db (db://local)
+--- setup fails ---
+open Config
+open Db (db://local)
 release Config
 caught ConnectFailed
 ```
 
-Even though `LiveDb` is written before `EnvConfig`, `LiveDb` requires `Config`, so `EnvConfig` initializes first and releases last.
+Even though `LiveDb` is written before `EnvConfig`, `LiveDb` requires `Config`, so `EnvConfig` is opened first and released last.
 
-## Failures during `init` and `release`
+## Failures during the setup and `release`
 
-A `release` runs if and only if its `init` returned a value (`[dyn.with]`):
+A `release` block runs if and only if the setup reached its `provide` (`[dyn.with]`):
 
-- If evaluating an argument of `H(args)` fails, no `init` has run yet, so nothing is released and the `with` ends with that error.
-- If an `init` fails (as `LiveDb(should_fail: True)` did above), the body is skipped, `LiveDb`'s `release` does *not* run because its `init` returned no value, and every handler that *did* finish `init` (`EnvConfig`) is released in reverse order.
+- If evaluating an argument of `H(args)` fails, no setup has run yet, so nothing is released and the `with` ends with that error.
+- If a setup fails (as `LiveDb(should_fail: True)` did above), the body is skipped, `LiveDb`'s `release` block does *not* run because its `provide` was not reached, and everything already opened is released in reverse order: first what the failed setup itself had opened with a `with`, then the other handlers of the same `with` (`EnvConfig`).
 
 Defects inside `release` follow a fixed precedence so that no cleanup is skipped (`[dyn.defect]`):
 
@@ -227,15 +289,15 @@ Defects inside `release` follow a fixed precedence so that no cleanup is skipped
 - If the body already ended with a defect, or if the `with` is closing its contents because of exhaustion (chapter 13), that first defect stays the result, and each defect from a `release` is appended as a note (`note: the release of handler <name> also failed: <message>`).
 - In every case, all remaining handlers still run their `release`.
 
-## Opening resources inside `init`
+## Opening resources in the setup
 
-A handler's `init` often needs to acquire a sub-resource from another effect's handler member, such as a repository handler leasing a connection from a `Pool`. Inside `init`, a handler member can be called directly as an expression (`Pool.Lease(...)` or `pool.Lease(...)`), returning the capability of the opened handler so it can be stored in a field (`[effect.handler]`, `[dyn.with]`):
+A handler often needs a resource of its own for as long as it is open, such as a repository handler leasing a connection from a `Pool`. Its setup opens the resource with a `with` around the `provide`, and the operations capture the capability:
 
 ```emel
 import Std.Console.{Console, SystemConsole}
 
 effect Pool {
-  handler Lease(id: Int): Conn
+  dyn handler Lease(id: Int) -> Conn
 }
 
 effect Conn {
@@ -246,47 +308,42 @@ effect Repo {
   fn save(item: String) -> ()
 }
 
-handler PrintPool: Pool {
-  handler Lease(id: Int): Conn {
-    init(id: Int) {
-      console <- Console
-      console.print_line("lease ##{id} acquired")
-      Self(id:)
-    }
+dyn handler PrintPool() -> Pool {
+  with console = Console {
+    provide {
+      dyn handler Lease(id) {
+        console.print_line("lease ##{id} acquired")
+        provide {
+          fn exec(cmd) {
+            console.print_line("conn ##{id}: #{cmd}")
+          }
 
-    release {
-      console <- Console
-      console.print_line("lease ##{self.id} returned")
-    }
-
-    fn exec(cmd) {
-      console <- Console
-      console.print_line("conn ##{self.id}: #{cmd}")
+          release {
+            console.print_line("lease ##{id} returned")
+          }
+        }
+      }
     }
   }
 }
 
-handler RepoHandler(conn: use Conn): Repo {
-  init {
-    conn = Pool.Lease(id: 1)
-    console <- Console
-    console.print_line("repo ready")
-    Self(conn:)
-  }
+dyn handler PooledRepo() -> Repo {
+  scoped with conn = Pool.Lease(id: 1), console = Console
+  console.print_line("repo ready")
+  provide {
+    fn save(item) {
+      conn.exec("INSERT #{item}")
+    }
 
-  release {
-    console <- Console
-    console.print_line("repo closing")
-  }
-
-  fn save(item) {
-    self.conn.exec("INSERT #{item}")
+    release {
+      console.print_line("repo closing")
+    }
   }
 }
 
 fn main() {
-  with SystemConsole, PrintPool {
-    with RepoHandler() {
+  with SystemConsole, PrintPool() {
+    with PooledRepo() {
       repo <- Repo
       repo.save("book")
     }
@@ -303,45 +360,12 @@ repo closing
 lease #1 returned
 ```
 
-The lifetime of `Lease` is tied to `RepoHandler`:
+`scoped with` (chapter 6) makes the rest of the setup the body of the `with`, so the `provide` is inside it without another level of braces.
 
-- `RepoHandler`'s `release` runs *first* (while `self.conn` is still alive), and then every handler opened by its `init` is released in reverse order of opening.
-- Calling `self.conn.exec(...)` inside `RepoHandler` does not add `Conn` to `requires(RepoHandler)`; `RepoHandler` requires only `Pool` (and `Console`), because `conn` lives as long as `RepoHandler` does (`[effect.use]`).
-- If `RepoHandler`'s `init` fails partway through after opening some sub-handlers, those sub-handlers are released in reverse order before the error propagates.
-- A sub-handler opened through an inner `with` inside `init` cannot outlive that inner `with` and cannot be stored in `Self(...)`; it is released when that inner `with` ends.
-
-## Experimental: `dyn handler`
-
-The specification has an experimental second form for a handler with a lifetime (`dyn-handler`, `[intro.experimental]`, `[effect.dyn-handler]`). It has no fields, no `init` and no `Self(...)`: one block sets the resource up, hands over the operations with `provide`, and says how to release it. `FakeSession` from the start of this chapter would be written:
-
-```emel
-dyn handler FakeSession(name: String) -> Session {
-  with console = Console {
-    console.print_line("init #{name}")
-    provide {
-      fn query(sql) {
-        console.print_line("#{name}: #{sql}")
-        if sql == "BAD" { fail Broken }
-        "ok"
-      }
-
-      release {
-        console.print_line("release #{name}")
-      }
-    }
-  }
-}
-```
-
-It is opened as before, `with FakeSession(name: "s1") { ... }`, and prints the same. (At the time of writing, the compiler does not implement this feature yet.)
-
-- Everything outside `provide` is the *setup*, which runs on entering the `with`. The body of the `with` runs at the `provide`, then its `release` block, and then the `release`s of the `with`s around the `provide`, from the inside out.
-- Every path through the setup ends with a `provide { ... }` or with an expression of type `Never` such as `fail` (E4019). The branches of an `if` or a `match` may each have their own `provide`, with different operations. When the setup ends without reaching one, no `release` block runs.
-- The operations and `release` *capture* the parameters and bindings of the setup, such as `name` and `console`, instead of reading fields of `self`.
-- For that reason the operations cannot use an effect by name from outside (E4301): the setup binds it first, as `with console = Console` does here. Effects provided by a `with` inside the operation itself, host effects, host kinds, and the module's `External` are the exceptions. A requirement is still satisfied where the handler is opened.
-- `fails` after the effects is optional, and is inferred from the setup when left out. `release` still cannot fail (E4007).
-- A `dyn handler` is always opened with parentheses, even without parameters. In this form, a plain `handler` is the *static* kind, without parameters, fields, `init` or `release`, and is opened without them. An effect can declare members of both kinds (`dyn handler Open(path: String) -> File fails IoError`, `handler ReadOnly: ReadFiles`).
-- Where the feature is enabled, an operation of a plain `handler` that uses another effect by name gets a warning (W4003). Once the feature is stable, handler fields, `init`, `release` in a `handler`, and `Self(...)` are to be deprecated and later removed. Until then, the form used in the rest of this book is the stable one.
+- `PooledRepo`'s `release` runs *first*, while `conn` is still open, and then the `with` around the `provide` ends and returns the lease. The nesting of the source is the order of the release.
+- Calling `conn.exec(...)` in an operation does not add `Conn` to `requires(PooledRepo)`; `PooledRepo` requires only `Pool` and `Console`, which its setup uses.
+- If the setup fails after opening the lease, the lease is returned as the error passes the `with`.
+- A resource opened by a `with` that ends *before* the `provide` is released at the end of that `with`, and the operations cannot capture it (E4405).
 
 ## When `release` does not run
 
@@ -349,17 +373,55 @@ It is opened as before, `with FakeSession(name: "s1") { ... }`, and prints the s
 
 - When the program cannot obtain the memory it needs, whether releases run is implementation-defined (`[dyn.memory]`).
 - When a `release` waits inside an exhausted `with` (`[dyn.suspend]`, chapter 13): if all code inside that `with` waits again for something made by that `with` or a `with` inside it, the waiting `release`s are cut off there, and `Exit.attempt` does not observe it. The `release` of `Tasks`, `Task.Background`, or `Generator` is not cut off: it closes the code it waits for and waits for it to unwind.
-- When the process itself ends abruptly (via an OS signal such as Ctrl-C, an external function calling `abort`, or calling an `@export` function while a launch is already running on the same thread), no further Emela code runs.
+- When the process itself ends abruptly (via an OS signal such as Ctrl-C, an external function calling `abort`, or calling an `@export` function while a launch is already running on the same thread, chapter 17), no further Emela code runs.
 
 In all other cases, entering a `with` and leaving it are strictly balanced.
 
+## Rewriting a handler from before 0.30
+
+Until 0.29, a handler with a lifetime was a `handler` with *fields*, an `init` block that built the handler value with `Self(...)`, and a `release` block that read the fields through `self`. The start of `FakeSession` was written like this:
+
+```emel
+handler FakeSession(name: String): Session {
+  init(name: String) {
+    Self(name:)
+  }
+
+  release {
+    console <- Console
+    console.print_line("release #{self.name}")
+  }
+
+  fn query(sql) {
+    console <- Console
+    console.print_line("#{self.name}: #{sql}")
+    "ok"
+  }
+}
+```
+
+Version 0.30 accepts this form with warnings, and 0.31 removes it (`[effect.handler]`):
+
+| Before | Now | Warning in 0.30 |
+|---|---|---|
+| `handler H(field: A): E` with `init(param: B)` | `dyn handler H(param: B) -> E`, whose setup is the old `init` | W4004 |
+| `Self(field: value)` at the end of `init` | `field = value`, then `provide { ... }` | W4004 |
+| `self.field` in an operation or in `release` | The captured binding `field` | W4004 |
+| `console <- Console` in an operation | `with console = Console { ... }` around the `provide` | W4003 |
+| `handler Open(path: String): File` in an `effect` | `dyn handler Open(path: String) -> File` | W4004 |
+| `conn = Pool.Lease(...)` in an `init` | `with conn = Pool.Lease(...) { ... }` around the `provide` | W4005 |
+| `handler H(): E` without an `init` or a `release` | `handler H: E`, opened as `H` | W4004 |
+
+Nothing changes where the handler is opened with arguments, or for the functions that use its effect.
+
 ## Summary
 
-- Resources are managed by handlers (`init` and `release`) scoped to `with`, not by destructors on values.
-- `release` runs once for every handler whose `init` returned a value, whether the body returns normally, fails, dies with a defect, or is interrupted.
+- Resources are managed by `dyn handler`s scoped to `with`, not by destructors on values: the setup acquires, `provide` hands over the operations, and `release` cleans up.
+- `release` runs once for every handler whose setup reached its `provide`, whether the body returns normally, fails, dies with a defect, or is interrupted.
+- Every path through a setup ends in a `provide` or in an expression of type `Never`.
 - `release` must have an empty error set `E`, may call suspending operations (except `Yield`), and is not interrupted while running.
-- Within one `with`, arguments evaluate left to right outside the `with`, handlers initialize in requirement order, and releases run in reverse initialization order.
-- A handler's `init` can open handler members directly (`Pool.Lease(...)`) and store their capabilities in fields; those sub-handlers are released in reverse order *after* the owning handler's `release`.
+- Within one `with`, arguments evaluate left to right outside the `with`, setups run in requirement order, and releases run in the reverse order.
+- A setup can open other resources with a `with` around its `provide`; they are released *after* the owning handler's `release`.
 - Defects in `release` never skip remaining releases; when the body already died with a defect (or the `with` is closing due to exhaustion), release defects are recorded as notes.
 
 Chapter 12 builds on handlers and `release` to introduce pull-based suspension with generators and `for`.

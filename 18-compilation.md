@@ -51,7 +51,7 @@ Functions polymorphic over an effect set `R` — such as `List.map(xs, f)` — m
 
 On monomorphic Core IR, two passes eliminate much of the abstraction cost of effects and pipelines before code generation:
 
-- **Static handler specialization.** When a `with` installs a handler whose concrete type is known at compile time (such as `with State(0)` or a concrete logger handler), the compiler traces the evidence table through direct calls and copies the callees for that handler. In the copy, table lookups vanish, operation calls become direct calls, the function takes only the handler's captured state, and small operations inline into their callers.
+- **Handler specialization.** When the compiler knows which handler a `with` opens (such as `State(0)` or a `PrefixLogger(prefix: "app")`, and not a handler that a branch picks), it traces the evidence table through direct calls and copies the callees for that handler. In the copy, table lookups vanish, operation calls become direct calls, the function takes only the values that the handler captured, and small operations inline into their callers. Handlers that no call can reach are then removed, and a program in which nothing can suspend any more is emitted without the scheduler.
 - **Fusion and compile-time evaluation.** Core IR fuses chained `List` and `Array` pipelines (`map`, `filter`, `fold`, element-wise array chains) into single loops without intermediate collections, and a fuel-bounded compile-time evaluator folds closed pure expressions into constants before emission.
 
 ## Suspension: JS generators vs. WASM and C state machines
@@ -148,7 +148,7 @@ Compiler lowering maps `Std.Queue`, `Std.Semaphore`, and `Std.Generator` handler
 ## Summary
 
 - Emela compiles through Core IR → monomorphic Core IR → LIR (shared by WASM and native), with all optimizations performed at compile time and no JIT.
-- Effects compile to evidence tables passed as hidden arguments; static handler specialization turns known `with` handlers into direct calls.
+- Effects compile to evidence tables passed as hidden arguments; handler specialization turns the operations of handlers known at compile time into direct calls.
 - Suspending functions compile to JS generators on JS and to explicit LIR state machines with heap frames on WASM and native; non-suspending functions remain plain calls.
 - Typed errors return as ordinary values on every target; WASM and native manage memory with single-threaded Perceus-style reference counting, static zero-count literals, non-recursive freeing, reuse, and in-place updates for uniquely owned `Array`s and `String`s.
 - Tasks, interruption, local and global exhaustion, `Queue`, `Semaphore`, and `Generator` are implemented once in Emela itself (`Rootstock.Scheduler` and `Rootstock.Runtime`) on top of the minimal target-specific primitives in `Rootstock.Kernel`.

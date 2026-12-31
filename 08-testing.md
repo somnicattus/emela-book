@@ -178,6 +178,8 @@ fn takes_three_seconds() {
 
 `State(start)` holds the time for `TestClock`, and `State([])` holds the lines for `TestConsole` (because their type arguments differ — `Instant` vs. `List[String]` — both live in the same `with` without colliding). Each test sees what `countdown` did, the lines it printed and the time it spent, without a change to `countdown` and without passing it anything. Because neither `TestClock` nor `TestConsole` reaches the host, the tested code requires neither `Io` nor `Async` (`[effect.host-access]`, `[effect.state]`). Both tests together run in well under a second.
 
+> **After 0.30.** The specification already describes the next form of these handlers, in which `TestConsole` and `TestClock` take their states as arguments, as in `with out = State([]), err = State([]) { with TestConsole(out:, err:) { ... } }` (`[effect.state]`). Version 0.30 has the form shown above; a later version replaces it.
+
 The same pattern scales to effects of your own. An application that declares its own effects, say for a database, also declares handlers for its tests, usually bundled in a layer, and a test runs the code under `with AppTest() { ... }` (chapter 10).
 
 ## The test root

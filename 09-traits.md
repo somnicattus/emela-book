@@ -57,7 +57,7 @@ $ emela run
 "-> member of core"
 ```
 
-- `self` is the first parameter, and its type is `Self`, the type being implemented for. Only trait and `impl` functions take `self` as a parameter. Inside a `trait` or `impl`, `Self` is a type (`[trait.decl]`); in a `handler` (chapter 10), `self` is available in operations and `release` (not `init`), and `Self` is a value constructor used only in `init`.
+- `self` is the first parameter, and its type is `Self`, the type being implemented for. Only trait and `impl` functions take `self` as a parameter (`[trait.decl]`).
 - A trait function whose return type is omitted returns `()`.
 - A function can omit `self` and use `Self` only in its return type (below).
 
@@ -263,9 +263,9 @@ A generic function constrains a type parameter with `[A: Ord]`, or `[A: Ord + Sh
 
 ## Built-in traits
 
-Five traits are built into the compiler (`[trait.builtin]`):
+These names are built into the compiler and can be written as bounds (`[trait.builtin]`):
 
-| Trait | Used by | User `impl` |
+| Bound | Used by | User `impl` |
 |---|---|---|
 | `Eq` | `==`, `!=` | Allowed |
 | `Ord: Eq` | `<`, `<=`, `>`, `>=` | Allowed |
@@ -273,7 +273,7 @@ Five traits are built into the compiler (`[trait.builtin]`):
 | `Immediate` | Effect sets that do not suspend (chapter 13) | Determined by the compiler |
 | `Pure` | Effect sets with no effects, only host kinds (chapter 15) | Determined by the compiler |
 
-Writing an `impl` for `Immediate` or `Pure` does not compile. Among built-in types, `Int`, `Int64`, `UInt8`, `UInt`, `UInt64`, `String`, and `Bool` implement `Eq`, `Ord`, and `Show`; `Float` implements `Eq` and `Show` only; tuples, `List`, and `Option` implement each of the three when their elements do (as does `Result[A, E]` when experimental `option-error-operators` is enabled).
+Writing an `impl` for `Immediate` or `Pure` does not compile. Among built-in types, `Int`, `Int64`, `UInt8`, `UInt`, `UInt64`, `String`, and `Bool` implement `Eq`, `Ord`, and `Show`; `Float` implements `Eq` and `Show` only; tuples, `List`, `Option`, and `Result` implement each of the three when the types inside them do. A capability (`use E`, chapter 10) implements none of them.
 
 ### `Ord` and `Float`
 

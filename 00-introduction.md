@@ -34,7 +34,7 @@ $ curl -fsSL https://emela.dev/install.sh | sh
 $ emela --version
 ```
 
-This installs `emela` into `$HOME/.emela/bin`. On Windows, download `emela-<version>-x86_64-pc-windows-msvc.zip` from the [releases of `emela-lang/emela`](https://github.com/emela-lang/emela/releases), and put `emela.exe` on the `PATH`.
+This installs `emela` into `$HOME/.emela/bin`. On Windows, download `emela-<version>-x86_64-pc-windows-msvc.zip` from the [releases of `emela-lang/emela`](https://github.com/emela-lang/emela/releases), and put `emela.exe` on the `PATH`. The book needs version 0.30.0 or later.
 
 Running a program needs a host for its target:
 
@@ -148,7 +148,7 @@ sorry, no scone
 
 The chapters build on each other in order. If you already know some of the ideas from another language, the reading paths in the [README](README.md) suggest where to start and what to skip. The book does not compare Emela with other languages in its chapters; Appendix A does that, one language at a time.
 
-The book describes the language as the specification in [emela-lang/spec](https://github.com/emela-lang/spec/blob/main/spec/README.md) defines it. Where a rule matters, the book gives the name of its section in brackets, as `[intro.pillars]`, so that you can look up the exact wording. Where the book and the specification disagree, the specification is right.
+The book describes the language as the specification in [emela-lang/spec](https://github.com/emela-lang/spec/blob/main/spec/README.md) defines it. Where a rule matters, the book gives the name of its section in brackets, as `[intro.pillars]`, so that you can look up the exact wording. Every section of the specification has its name in its heading, so searching the repository of the specification for the name finds it. Where the book and the specification disagree, the specification is right.
 
 The outputs shown are those of the JS target unless the text says otherwise. `emela run` first writes the command it runs, a line starting with `running`, to standard error; the book leaves that line out.
 

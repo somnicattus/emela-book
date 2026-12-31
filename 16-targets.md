@@ -120,7 +120,7 @@ For concurrency, the JS target runs on the host's event loop (`[target.js.event-
 
 - **Choosing the C compiler and flags.** By default Emela runs `cc` from `PATH`. Set `EMELA_CC` to select a different compiler executable (GCC and Clang are supported; `EMELA_CC` names only the executable and is not split on spaces). Set `EMELA_CC_ARGS` to pass extra whitespace-separated flags at the end of the compiler command line — for example `-O2` or `-l<lib>` to link a system library.
 - **Caveat on `EMELA_CC_ARGS`.** Because flags in `EMELA_CC_ARGS` are appended at the end, they override earlier flags. A flag that alters arithmetic, floating-point rounding (such as enabling fused multiply-add contraction), or linkage can cause the executable to disagree with the other targets or fail abnormally; the cross-target equivalence guarantee of `[target]` does not apply when such flags are used (`[target.native.cc]`), nor when a build tool compiles the emitted C with such flags of its own (`[cmd.compiler]`).
-- **Event loop and OS behavior.** Asynchronous host calls run on the runtime's own event loop (`[target.native.event-loop]`), which waits on registered timers (`em_after`), file descriptors (`em_on_readable`, `em_on_writable`), and completions arriving from other threads. The executable ignores `SIGPIPE`: writing to a closed standard output unwinds cleanly and exits with `141`, while writing to a closed standard error is discarded (`[target.native.run]`).
+- **Event loop and OS behavior.** Asynchronous host calls run on the runtime's own event loop (`[target.native.event-loop]`), which waits on registered timers (`em_after`), file descriptors (`em_on_readable`, `em_on_writable`), and completions arriving from other threads. A host that has an event loop of its own, such as that of a GUI toolkit, can drive the runtime from it (chapter 17). The executable ignores `SIGPIPE`: writing to a closed standard output unwinds cleanly and exits with `141`, while writing to a closed standard error is discarded (`[target.native.run]`).
 - **Leak checking.** Because the native runtime manages memory with reference counting, setting `EMELA_LEAK_CHECK` to any non-empty value checks at process exit whether any heap allocations remain live; if so, it prints `emela: leak check: <count> allocations are still live` to standard error and exits with status `99` (`[target.native.run]`).
 
 ## Exhaustion across targets
@@ -150,8 +150,8 @@ Only code *reachable* from the entry point (`main` and the `@export` functions f
 | `SystemTcp.upgrade_tls` | Supported | Supported (bundled TLS) | Not yet |
 | `SystemHttp` (HTTP client) | Supported | Not yet | Not yet |
 | `@entry(Http.serve)` (HTTP service) | Supported (`serve.mjs`) | Supported (`wasi:http/service@0.3.0`) | Not yet (E5203) |
-| User `@external` functions | Supported | Not yet (no user WIT world yet) | Supported (`@external(c, ...)`; callbacks E5201, `Array` E5204 not yet) |
-| User `@export` functions | Supported (sync and `Async`) | Not yet (only bundled entry adapters) | Supported (sync only; `Async` E5202, callbacks, `Array` E5204 not yet) |
+| User `@external` functions | Supported | Not yet (no user WIT world yet) | Supported (`@external(c, ...)`; `Array` E5204 not yet) |
+| User `@export` functions | Supported (sync and `Async`) | Not yet (only bundled entry adapters) | Supported (sync only; `Async` E5202, `Array` E5204 not yet) |
 
 ## Summary
 

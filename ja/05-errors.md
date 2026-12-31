@@ -4,7 +4,7 @@
 
 ゼロ除算のようなプログラム自身の誤りは、この意味でのエラーではありません。それはどの型にも現れずプログラムを停止させる*欠陥*（defect）です。この章では両者を扱い、ある状況でどちらを選ぶべきかも解説します。
 
-道具は 2 つあります。`fail` でエラーを発生させ、`escape` でエラーを処理します。その間には何も書く必要がありません。関数が処理しないエラーは、そのまま呼び出し元へ伝わります。
+`fail` でエラーを発生させ、`escape` でエラーを処理します。その間には何も書く必要がありません。関数が処理しないエラーは、そのまま呼び出し元へ伝わります。
 
 ## エラーを宣言する
 
@@ -186,7 +186,60 @@ $ emela run
 
 どちらの方向にも短く変換できます。`Option` からエラーへは `Option.or_fail(opt, err)`、エラーから `Option` へは `Some(f(x)) escape { _ -> None }` と書きます。
 
-> **実験的機能（`option-error-operators`）。** `option-error-operators` を有効にすると（`[intro.experimental]`、`[error.not]`）、最小限の `Result[A, E]` 型（`[api.result]`）、フィールドを持たないエラー `Option.Missing`、および局所的な変換のための後置演算子が使えるようになります（`[error.escape]`）。`!` は `None`・`Err(e)` を `fails` へ逸らし、`?` / `?T?` は `Option.Missing` や名前を指定したエラー `T` を `Option`・`Result` に戻します。標準ライブラリの API は引き続き `Result` を返さず `fails` を使います（`[lib.api-rules]`）。また、実験的機能 `ensure`（第 2 章）を有効にすると、`ensure Some(x) = opt instead { fail ... }` のように `Option` の取り出しや事前条件の検査と早期 `fail` をネストせず書けます。
+### その場で変換する
+
+2 つの後置演算子を使うと、関数を名指しせずに変換できます（`[error.escape]`）。`!` は `Option` や `Result` から値を取り出し、値がないことをエラーに変えます。`?` はその逆で、直前の式のエラーを値に変えます。
+
+```emel
+fn sum_first_two(xs: List[Int]) -> Option[Int] {
+  (List.get(xs, 0)! + List.get(xs, 1)!)?
+}
+
+fn parse_port(text: String) -> Result[Int, ParseError] {
+  Int.parse(text)?ParseError?
+}
+
+fn double(port: Result[Int, ParseError]) -> Int fails ParseError {
+  port! * 2
+}
+
+fn main() {
+  dbg(sum_first_two([3, 4, 5]))
+  dbg(sum_first_two([3]))
+  dbg(parse_port("8080"))
+  dbg(parse_port("http"))
+  dbg(Result.or(parse_port("http"), 80))
+  dbg(double(parse_port("8080")))
+  dbg(List.get([3], 1)!)
+  ()
+}
+```
+
+```console
+$ emela run
+Some(7)
+None
+Ok(8080)
+Err(ParseError(input: "http"))
+80
+16160
+error: Missing
+```
+
+| 記述 | 値があるとき | 値がないとき |
+|---|---|---|
+| `Option` に対する `opt!` | `Some` の中身 | `Option.Missing` で失敗する |
+| `Result` に対する `res!` | `Ok` の中身 | `Err` の中のエラーで失敗する |
+| `expr?` | `Some(value)` | `expr` が `Option.Missing` で失敗したとき `None` |
+| `expr?T?` | `Ok(value)` | `expr` がエラー `T` で失敗したとき `Err(e)` |
+
+- `Option.Missing` はフィールドを持たないエラーです。これを処理せずに伝える関数は、他のエラーと同じく `Option.Missing` をエラーに含みます。このエラーは何がなかったのかを伝えないため、公開関数がこれで失敗すると `emela lint` が警告します（W3203）。`Option.or_fail` を使えば、失敗に独自の名前を付けられます。
+- `?` が処理するのは `Option.Missing` だけ、`?T?` が処理するのはエラー `T` だけです。式の他のエラーは呼び出し元へ伝わります。`Option.Missing` で失敗し得ない式に `?` を付けるとコンパイルできません（E3205）。
+- `Result[A, E]` は、バリアント `Ok(A)` と `Err(E)` を持つ `enum` です（`[api.result]`）。リストやフィールドに入れる場合のように、結果をエラーごと値として保持するために使います。失敗し得る関数は `fails` でそのことを表し、`Result` は返しません。標準ライブラリも同じです（`[lib.api-rules]`）。
+- `Result` モジュールには、`Option` を返す `ok` と `err`、`Err` のときのデフォルト値を与える `or`、および `is_ok` と `is_err` があります。
+- これらの演算子は、値の前に書く演算子や値の間に書く演算子よりも強く結び付きます。`-x!` は `-(x!)` であり、`a! + b!` は 2 つの中身を足します。`?` を 2 つ隣り合わせて書くことはできません（E1118）。間に空白か括弧を入れます。
+
+> **実験的機能（`ensure`）。** `ensure` を有効にすると（第 2 章）、`ensure Some(x) = opt instead { fail ... }` のように、`Option` の取り出しやガードの検査を行い、成り立たなければ早期に失敗できます。
 
 ## エラーが main に到達したとき
 
@@ -260,6 +313,7 @@ $ echo $?
 - 関数のエラーは `fails A | B` として型に含まれます。戻り値の型を書いて `fails` を書かない関数は失敗しません。
 - `escape` は式のエラーをすべて処理することも、一部だけ処理することも、別のエラーや値に変換することもできます。
 - エラーはタグによって区別されます。アームはタグまたは `_` にマッチします。
+- 後置の `!` は `None` や `Err(e)` をエラーに変え、`?` と `?T?` はエラーを `Option` や `Result` に戻します。
 - 値が存在しない可能性がある場合は `Option`、不正な入力にはエラー、プログラムの誤りには欠陥を使います。
 - `main` に到達したエラーは終了コード 1 で、欠陥は終了コード 101 でプログラムを終了します。
 

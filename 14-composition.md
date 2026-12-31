@@ -2,7 +2,7 @@
 
 Emela has no classes, no inheritance, and no run-time dynamic dispatch. Larger programs are built by composing three small mechanisms that Part I and Part II have already introduced: `opaque` types to guard invariants, traits to abstract over data types, and effects with handlers to abstract over behavior and resources.
 
-This chapter compares when to use each tool and shows the main pattern for layering behavior: delegating to a capability held in a handler field.
+This chapter compares when to use each tool and shows the main pattern for layering behavior: a handler that delegates to a capability it captures.
 
 ## Hiding representation with `opaque`
 
@@ -106,35 +106,38 @@ fn sign_up(id: String, name: String) -> Account fails DuplicateUser uses { Accou
   }
 }
 
-handler InMemoryAccounts: Accounts {
-  fn find(id) {
-    st <- State[Map[String, Account]]
-    Map.get(st.get(), id)
-  }
+dyn handler InMemoryAccounts() -> Accounts {
+  with accounts = State(Map.empty()) {
+    provide {
+      fn find(id) {
+        Map.get(accounts.get(), id)
+      }
 
-  fn save(account) {
-    st <- State[Map[String, Account]]
-    st.update(|m| Map.insert(m, account.id, account))
+      fn save(account) {
+        accounts.update(|m| Map.insert(m, account.id, account))
+      }
+    }
   }
 }
 
-handler ConsoleNotifier: Notifier {
-  fn send(to, message) {
-    console <- Console
-    console.print_line("notify #{to}: #{message}")
+dyn handler ConsoleNotifier() -> Notifier {
+  with console = Console {
+    provide {
+      fn send(to, message) {
+        console.print_line("notify #{to}: #{message}")
+      }
+    }
   }
 }
 
 layer App {
-  InMemoryAccounts
-  ConsoleNotifier
+  InMemoryAccounts()
+  ConsoleNotifier()
   SystemConsole
 }
 
 fn main() {
-  account = with State(Map.empty()), App() {
-    sign_up("u1", "Ada")
-  }
+  account = with App() { sign_up("u1", "Ada") }
   dbg(account)
   ()
 }
@@ -148,15 +151,13 @@ Account(id: "u1", name: "Ada")
 
 - `sign_up` does not know whether `Accounts` talks to a SQL database or an in-memory `Map`, or whether `Notifier` sends email or prints to the console.
 - `sign_up` takes no handler arguments or configuration records; its signature lists only the effects it needs (`uses { Accounts, Notifier }`), and wiring happens at the boundary (`layer App`, a parameterized `layer AppLive(db_url: String)` that passes configuration or capabilities to its handlers and handler members, or a test `layer` under `test/`).
-- Each handler's own requirements (`State[Map[String, Account]]`, `Console`) stay hidden from `sign_up` and surface only where the handler is placed in a `with`.
+- What each handler needs stays hidden from `sign_up`: `InMemoryAccounts` opens a `State` of its own in its setup, and the requirement of `ConsoleNotifier` (`Console`) surfaces only where the handler is placed in a `with`.
 
 Keeping each effect focused on one role (`Accounts` separate from `Notifier`) lets every function's `uses` list show precisely what it can touch, and lets tests replace one handler without touching the rest. When two roles share the same operations — such as an audit log and a regular console — declare a label for the second role (`effect AuditLog of Console`) rather than reusing one effect for two meanings. The type of a function then says which role it uses, any handler of `Console` can serve either, and the wiring is decided at the boundary with `X by S` (`with SystemConsole, AuditLog by FileLog`, or `AuditLog by Console` to merge them; chapter 10). Declare a separate `effect` instead when the operations of the two roles should be able to change apart from each other.
 
-## Delegating to a capability held in a field
+## Delegating to a captured capability
 
-Sometimes a handler wraps another implementation of the *same* effect: adding caching, counting reads, logging calls, or retrying requests.
-
-If a `handler CountingStore: Store` wrote `store <- Store` inside its own `get`, it would require an outer `Store` provided by name. You can instead make delegation explicit and composable by storing a capability (`use Store`) in a field (`[effect.use]`, `[effect.handler]`):
+Sometimes a handler wraps another implementation of the *same* effect: adding caching, counting reads, logging calls, or retrying requests. Such a handler takes the implementation that it wraps as a capability (`use Store`), and its operations capture it (`[effect.use]`, `[effect.dyn-handler]`):
 
 ```emel
 import Std.Map
@@ -168,32 +169,29 @@ effect Store {
   fn put(key: String, value: String) -> ()
 }
 
-handler MemoryStore: Store {
-  fn get(key) {
-    st <- State[Map[String, String]]
-    Map.get(st.get(), key)
-  }
+dyn handler MemoryStore() -> Store {
+  with data = State(Map.empty()) {
+    provide {
+      fn get(key) {
+        Map.get(data.get(), key)
+      }
 
-  fn put(key, value) {
-    st <- State[Map[String, String]]
-    st.update(|m| Map.insert(m, key, value))
+      fn put(key, value) {
+        data.update(|m| Map.insert(m, key, value))
+      }
+    }
   }
 }
 
-type Reads(count: Int)
+dyn handler CountingStore(inner: use Store, reads: use State[Int]) -> Store {
+  provide {
+    fn get(key) {
+      reads.update(|n| n + 1)
+      inner.get(key)
+    }
 
-handler CountingStore(inner: use Store): Store {
-  init(inner: use Store) {
-    Self(inner:)
+    fn put by inner.put
   }
-
-  fn get(key) {
-    reads <- State[Reads]
-    reads.update(|r| Reads(count: r.count + 1))
-    self.inner.get(key)
-  }
-
-  fn put by self.inner.put
 }
 
 fn load_pair(a: String, b: String) -> (Option[String], Option[String]) uses { Store } {
@@ -202,35 +200,31 @@ fn load_pair(a: String, b: String) -> (Option[String], Option[String]) uses { St
 }
 
 fn main() {
-  (result, reads) = with State(Map.empty()), State(Reads(count: 0)) {
-    result = with raw = MemoryStore {
-      with CountingStore(inner: raw) {
-        store <- Store
-        store.put("x", "1")
-        load_pair("x", "y")
-      }
+  with raw = MemoryStore(), reads = State(0) {
+    result = with CountingStore(inner: raw, reads:) {
+      store <- Store
+      store.put("x", "1")
+      load_pair("x", "y")
     }
-    st <- State[Reads]
-    (result, st.get())
+    dbg(result)
+    dbg(reads.get())
+    ()
   }
-  dbg(result)
-  dbg(reads)
-  ()
 }
 ```
 
 ```console
 $ emela run
 (Some("1"), None)
-Reads(count: 2)
+2
 ```
 
-- `fn put by self.inner.put` delegates `put` directly to the capability operation `self.inner.put` without repeating the parameters or body (`[effect.handler]`). The same `fn name by e` shorthand works for `suspend fn` operations as well (still written `fn`, never `suspend fn`, chapter 10) and for functions in an `impl` (`fn encode by self.inner.encode`, chapter 9), forwarding to a capability operation, a method reference, or a function value.
-- Calling `self.inner.get(key)` or delegating with `by self.inner.put` does *not* add `Store` to `requires(CountingStore)`. Instead, because `raw` is passed to `init`, `raw` enters `captures(CountingStore)` and remains in the `R` of `with CountingStore(inner: raw)` (`[type.rules]`, `[effect.handler]`). The compiler therefore knows that `raw` belongs to an enclosing `with` that outlives `CountingStore`, and still tracks whether `raw` may suspend (or whether `R` is `Pure`) at the `with`.
-- `raw` is a named item, so it provides nothing by name; `CountingStore` is the only unnamed provider of `Store` inside its body, so `load_pair` is guaranteed to go through the counter. Several wrappers can be stacked (`with a = MemoryStore { with b = CachingStore(inner: a) { with CountingStore(inner: b) { ... } } }`) without ambiguity.
-- To wrap a `Store` that the caller already provides by name, bind it first: `with inner = Store { with CountingStore(inner:) { ... } }` (chapter 10). The function around it then has `Store` in its `uses`, and only the code inside goes through the counter.
+- `fn put by inner.put` delegates `put` directly to the operation `inner.put` without repeating the parameters or the body (`[effect.handler]`). The same `fn name by e` shorthand works for `suspend fn` operations as well (still written `fn`, never `suspend fn`, chapter 10) and for functions in an `impl` (`fn encode by self.inner.encode`, chapter 9), forwarding to a capability operation, a method reference, or a function value.
+- Calling `inner.get(key)` or delegating with `by inner.put` does *not* add `Store` to `requires(CountingStore)`. Instead, because `raw` is an argument of `CountingStore`, `raw` enters `captures(CountingStore)` and remains in the `R` of `with CountingStore(inner: raw, reads:)` (`[type.rules]`). The compiler therefore knows that `raw` belongs to an enclosing `with` that outlives `CountingStore`, and still tracks whether `raw` may suspend (or whether `R` is `Pure`) at the `with`.
+- `raw` is a named item, so it provides nothing by name; `CountingStore` is the only unnamed provider of `Store` inside its body, so `load_pair` is guaranteed to go through the counter. Several wrappers can be stacked (`with a = MemoryStore() { with b = CachingStore(inner: a) { with CountingStore(inner: b, reads:) { ... } } }`) without ambiguity.
+- To wrap a `Store` that the caller already provides by name, bind it first: `with inner = Store { with CountingStore(inner:, reads:) { ... } }` (chapter 10). The function around it then has `Store` in its `uses`, and only the code inside goes through the counter.
 
-When a handler instead owns a sub-resource for its lifetime (like `RepoHandler` leasing a connection in chapter 11), `init` opens the handler member (`Pool.Lease(...)`) and stores the capability in a field; again, calling operations on `self.conn` adds no extra requirement and the sub-resource is released automatically after the wrapper's `release`.
+A handler that owns a sub-resource for its lifetime (like `PooledRepo` leasing a connection in chapter 11) opens the handler member in its setup instead of taking a capability. Calling operations on `conn` again adds no requirement, and the sub-resource is released after the `release` of the handler.
 
 ## Choosing the right tool
 
@@ -238,16 +232,16 @@ When a handler instead owns a sub-resource for its lifetime (like `RepoHandler` 
 |---|---|
 | Protect a value's invariants or hide its fields | `pub opaque type` / `pub opaque enum` |
 | One canonical operation per data type, checked statically | `trait` and `impl` |
-| Swappable behavior, I/O, or test handlers | `effect` and `handler`, wired with `layer` and `with` |
+| Swappable behavior, I/O, or test handlers | `effect` and `handler` or `dyn handler`, wired with `layer` and `with` |
 | Two roles with the same operations, wired by name | Label (`effect L of E`), provided with `L by S` |
-| Two instances passed explicitly, or wrapping one handler around another | Named `with` item + capability parameter or field (`use E`) |
-| Scoped resource acquired and released deterministically | Handler with `init` and `release`, or handler member |
+| Two instances passed explicitly, or wrapping one handler around another | Named `with` item + capability parameter (`use E`) |
+| Scoped resource acquired and released deterministically | `dyn handler` with a `release`, at the top level or as a handler member |
 
 ## Summary
 
 - `opaque` types enforce invariants at module boundaries and keep representations free to change.
 - Traits abstract over data types with one globally coherent, statically resolved `impl` per `(Type, Trait)`.
 - Effects and handlers abstract over behavior and environment; `layer` wires them together at the edge of the program, leaving business logic dependent only on the effects it names.
-- A handler can wrap another handler of the same effect by taking `inner: use E` in `init` and storing it in a field, recording `inner` in `captures(H)` of its `with` without adding `E` to `requires(H)`.
+- A handler can wrap another handler of the same effect by taking a parameter `inner: use E` that its operations capture. The argument is recorded in `captures(H)` of its `with`, without adding `E` to `requires(H)`.
 
 Chapter 15 steps back and surveys the whole type and effect system: the exact set of bugs that Emela's types rule out before a program runs.

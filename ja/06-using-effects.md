@@ -94,11 +94,14 @@ error[E4301]: effect `Console` is not provided in `main`
 
 ## エフェクトを提供する
 
-`with` は 1 つ以上の項目をカンマ区切りで並べ、それらのエフェクトをブロックに提供します。`with` の値はブロックの値になります。`with` に項目が複数あるときは、項目リストを括弧で囲んで複数行に分けて書くこともでき、末尾のカンマも許されます（`[effect.with]`、`[fmt.wrap]`）。
+`with` は 1 つ以上の項目をカンマ区切りで並べ、それらのエフェクトをブロックに提供します。`with` の値はブロックの値になります。`with` の複数の項目が 1 行に収まらないとき、`emela fmt` は項目リストを括弧で囲み、1 行に 1 項目ずつ並べます（`[effect.with]`、`[fmt.wrap]`）。
 
 ```emel
 with (
   Platform(),
+  State(Instant.from_unix_milliseconds(1_767_139_200_000)),
+  TestClock,
+  State([]),
   TestConsole,
 ) {
   countdown(3)
@@ -110,9 +113,36 @@ with (
 - `Platform`（`Std.Platform` 内）：どのホストにも存在するハンドラ（Console、Clock、Random、Http）をまとめたもの。
 - `Process`（`Std.Process` 内）：`Platform()` に加え、プロセスを必要とするハンドラ（引数、標準入出力、環境変数、ファイル、TCP、他のプログラムの実行 `Std.Command`）をまとめたもの。
 
-そのため `main` は通常 `with Platform() { ... }` と書き、ファイルや引数を扱うときは `with Process() { ... }` と書きます。レイヤや、初期化・リソース確保を行うハンドラは括弧を付けて書き（`Platform()`、`Process()`、あるいは第 10 章の `AppLive(url:)` のように引数付き）、操作だけを持つ状態なしのハンドラ（`SystemConsole`、`TestConsole`）は括弧なしで書きます（`[effect.with]`）。
+そのため `main` は通常 `with Platform() { ... }` と書き、ファイルや引数を扱うときは `with Process() { ... }` と書きます。レイヤや、引数を取ったりブロックの実行前に準備をしたりするハンドラは、括弧を付けて書きます（`Platform()`、`State([])`、第 10 章の `AppLive(url:)`）。操作だけを持つハンドラ（`SystemConsole`、`TestConsole`）は括弧なしで書きます（`[effect.with]`）。
 
 プラットフォームのエフェクトの操作は失敗することがあります。たとえば標準入力から 1 行読む操作は、入力が有効なテキストでないときに `InvalidInput` で失敗します。失敗し得る操作はエフェクト宣言の中で `fails` を持ち、その呼び出しは失敗し得る関数の呼び出しと同じように失敗します（第 5 章）。
+
+### `scoped with`
+
+`with` のブロックが、それを囲むブロックの残り全部になる場合は、`scoped with` を使うと、波括弧を重ねずに同じエフェクトを提供できます（`[fn.block]`）。
+
+```emel
+import Std.Clock.{Clock}
+import Std.Console.{Console}
+import Std.Platform.{Platform}
+
+fn main() {
+  scoped with Platform()
+  console <- Console
+  console.print_line("wait")
+  clock <- Clock
+  clock.sleep(100)
+  console.print_line("done")
+}
+```
+
+```console
+$ emela run
+wait
+done
+```
+
+`scoped with` の後ろに続く文がそのブロックになり、囲んでいるブロックの終わりで終わります。書ける項目は `with` と同じです。`scoped with` をブロックの最後の文にすることはできません。その内側で実行されるものがないからです（E1117）。1 つのブロックに複数書くこともでき、最後に書いたものが最初に終わります。ブロックの一部だけがそのエフェクトを必要とする場合は、`with { ... }` のほうが明確です。
 
 ### ハンドラを差し替える
 
@@ -178,7 +208,7 @@ fn evaluate(f: fn(Int) -> Int uses {}, x: Int) -> Int {
 
 - エフェクトは、出力する・時計を読むといった、関数が要求する能力です。関数は `name <- Effect` でエフェクトを使い、`name.operation(...)` でその操作を呼び出します。
 - 関数のエフェクトは `uses { A, B }` として型に含まれ、`uses` を省略すると推論されます。`with` で提供されるまで、すべての呼び出し元へ伝播します。
-- `with Handler { ... }` はハンドラのエフェクトをブロックに提供します。レイヤや初期化・確保を行うハンドラには括弧を付けます（`with Platform() { ... }`、`with Process() { ... }`）。
+- `with Handler { ... }` はハンドラのエフェクトをブロックに提供します。レイヤや、準備をするハンドラには括弧を付けます（`with Platform() { ... }`、`with Process() { ... }`）。`scoped with` は、ブロックの残りにエフェクトを提供します。
 - ホストに到達するハンドラは `R` にホストエフェクト `Io` を残します。`Io`・`Async`・`ProcessHost` を提供するのはエントリ（`main` やテスト）だけです。
 - 関数はハンドラを名指ししないため、`with` の後ろに別の項目を置いて差し替えられます（たとえば `SystemConsole` の代わりに `TestConsole`）。
 - 引数として渡した関数はそのエフェクトを呼び出し側へ伝えます。パラメータの型に `uses {}` と書くと、`Io` も含めエフェクトを一切持たない関数だけを受け入れます。

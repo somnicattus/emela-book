@@ -57,7 +57,7 @@ $ emela run
 "-> member of core"
 ```
 
-- `self` は最初のパラメータであり、その型は実装対象の型を表す `Self` です。パラメータとして `self` を取れるのはトレイトと `impl` の関数だけです。`trait` や `impl` の中では `Self` は型であり（`[trait.decl]`）、ハンドラ（第 10 章）では `self` は操作と `release` の中（`init` 以外）で使え、`Self` は `init` の中だけで使う値コンストラクタです。
+- `self` は最初のパラメータであり、その型は実装対象の型を表す `Self` です。パラメータとして `self` を取れるのはトレイトと `impl` の関数だけです（`[trait.decl]`）。
 - 戻り値の型を省略したトレイト関数は `()` を返します。
 - `self` を省略し、戻り値の型だけで `Self` を使う関数も書けます（後述）。
 
@@ -263,9 +263,9 @@ error[E3307]: cannot infer which impl of `FromText` to use: add a type annotatio
 
 ## 組み込みトレイト
 
-コンパイラには 5 つのトレイトが組み込まれています（`[trait.builtin]`）。
+次の名前はコンパイラに組み込まれており、境界として書けます（`[trait.builtin]`）。
 
-| トレイト | 使用箇所 | ユーザーによる `impl` |
+| 境界 | 使用箇所 | ユーザーによる `impl` |
 |---|---|---|
 | `Eq` | `==`、`!=` | 可能 |
 | `Ord: Eq` | `<`、`<=`、`>`、`>=` | 可能 |
@@ -273,7 +273,7 @@ error[E3307]: cannot infer which impl of `FromText` to use: add a type annotatio
 | `Immediate` | 中断しないエフェクト集合（第 13 章） | コンパイラが決定 |
 | `Pure` | エフェクトを持たずホスト種別のみのエフェクト集合（第 15 章） | コンパイラが決定 |
 
-`Immediate` や `Pure` に対して `impl` を書くとコンパイルエラーになります。組み込み型のうち、`Int`、`Int64`、`UInt8`、`UInt`、`UInt64`、`String`、`Bool` は `Eq`・`Ord`・`Show` の 3 つすべてを実装し、`Float` は `Eq` と `Show` のみを実装します。タプル、`List`、`Option`（および実験的機能 `option-error-operators` が有効な場合の `Result[A, E]`）は、それぞれの要素型が実装している場合に同じトレイトを実装します。
+`Immediate` や `Pure` に対して `impl` を書くとコンパイルエラーになります。組み込み型のうち、`Int`、`Int64`、`UInt8`、`UInt`、`UInt64`、`String`、`Bool` は `Eq`・`Ord`・`Show` の 3 つすべてを実装し、`Float` は `Eq` と `Show` のみを実装します。タプル、`List`、`Option`、`Result` は、中の型が実装している場合に同じトレイトを実装します。ケイパビリティ（`use E`、第 10 章）はどれも実装しません。
 
 ### `Ord` と `Float`
 

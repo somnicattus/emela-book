@@ -41,7 +41,6 @@ Placing `pure` before `fn` declares that the external function reads and mutates
 - Calling a `pure fn` adds **nothing** to `R`, so it can be called anywhere — including `const` initializers and pure `trait` implementations — and can be made `pub` for other modules to call directly.
 - `pure` is allowed only on a non-`suspend` `@external` function (E5005), and a `pure fn` cannot have a `uses` clause, not even `uses {}` (E5002).
 - The compiler cannot verify purity inside host code; declaring `pure fn` is a commitment by the author of the declaration.
-- Any callback passed to a `pure fn` must have a `Pure` effect set (only host kinds, no `Io`, no `External`, no capabilities — even if `@borrowed` is written, which produces warning W5002).
 
 ## `Io`, `External`, `Async`, and host kinds
 
@@ -85,7 +84,7 @@ pub handler FileAudit: Audit {
 }
 ```
 
-- **Module encapsulation (`External`).** `External` is removed *only* inside the `init`, `release`, and operation bodies of handlers declared in that same module (never by `with`, never by `main`, and never by another module's handler). Even if an `@external fn` is `pub`, another module cannot call it directly outside this module's handlers. All host access is therefore forced through named effects and handlers.
+- **Module encapsulation (`External`).** `External` is removed *only* inside the setup, `release`, and operation bodies of handlers declared in that same module (never by `with`, never by `main`, and never by another module's handler). Even if an `@external fn` is `pub`, another module cannot call it directly outside this module's handlers. All host access is therefore forced through named effects and handlers.
 - **Purity preservation (`Io`).** Removing `External` inside `FileAudit` does *not* remove `Io`. Opening `with FileAudit { ... }` still carries `Io` (and `ProcessHost`) in `R` all the way out to `main`, a test, or an `@export` / `@entry` entry point. No function typed `uses {}` can smuggle host access by opening a handler internally.
 
 ## Host types and boundary types
@@ -101,16 +100,31 @@ type Handle
 
 Emela can store and pass `Handle` values, but cannot inspect or free them. On the native target, an `@external type` crosses the boundary as `void *`. Resources held by a host handle are always released from a handler's `release` block by calling an external cleanup function (chapter 11, `[dyn.memory]`).
 
+An `@external type` cannot have a `uses` clause (E5007), because the host makes its values and they record no capability. To keep a handle from outliving the handler that made it, wrap it in a capability-bound type of the effect:
+
+```emel
+@external
+type RawHandle
+
+pub opaque type Handle(raw: RawHandle) uses Files
+
+pub effect Files {
+  fn open(path: String) -> Handle
+  fn close(handle: Handle) -> ()
+}
+```
+
+With `opaque`, other modules cannot take the `RawHandle` out of it.
+
 ### Boundary types (`[ext.boundary]`)
 
-Only the following types may appear in the parameters or return type of an `@external` or `@export` function:
+Only the following types may appear in the parameters or return type of an `@external` function (E5006) or an `@export` function (E5101):
 
 - `Int`, `Int64`, `UInt8`, `UInt`, `UInt64`, `Float`, `Bool`, `String`, `Bytes` (`Std.Bytes`), `()`
-- `Array[A]` (`Std.Array`), where `A` is a boundary type other than a function type (`Array[Bytes]` and `Array[Array[Int]]` are allowed)
+- `Array[A]` (`Std.Array`), where `A` is a boundary type (`Array[Bytes]` and `Array[Array[Int]]` are allowed)
 - Types declared with `@external type`
-- Function types (callbacks) whose own parameters and return type are boundary types
 
-`List` and user-defined `type` or `enum` values cannot cross directly; handlers convert them at the boundary.
+Lists, tuples, user-defined types, capabilities, and functions do not cross. Handlers convert such values to boundary types and back.
 
 | Emela type | JS value (`[target.js.value]`) | C parameter (`[ext.boundary]`) | C return value (`[ext.boundary]`) |
 |---|---|---|---|
@@ -122,13 +136,15 @@ Only the following types may appear in the parameters or return type of an `@ext
 | `Array[A]` | JS `Array` of `A` | Not supported yet (E5204) | Not supported yet (E5204) |
 | `()` | `undefined` | Omitted | `void` |
 | `@external type` | Host object | `void *` | `void *` |
-| Callback (`fn(...) -> ...`) | JS function | Not supported yet (E5201) | Not supported yet (E5201) |
 
 Key safety rules at the boundary:
 
 - **Ownership and copying.** `Bytes` and `Array` values received from the host are copied at the boundary so later host mutations cannot break Emela's immutability; values passed *to* the host must not be mutated by host code. On C, `String` and `Bytes` parameters are owned by the runtime and valid until the host function returns (or completes, for `suspend fn`); passing a `String` containing `U+0000` to C is a defect before the call, and returning `NULL` for a `String` or non-empty `em_bytes` is a defect.
 - **Runtime type checks on JS.** Returning a non-`Uint8Array` for `Bytes`, a non-array for `Array`, or an out-of-range value for an unsigned integer raises a defect immediately at the boundary.
-- **Callbacks and `@borrowed`.** A callback passed as a parameter to an external function must be `Immediate` (`[type.effect-bound]`, so it cannot require `Async`, E4302). For a non-`pure` external function, its `R` may contain only `Io`, host kinds, and that external function's module `External` (E5003). Capabilities are forbidden by default because the host might store the callback and invoke it after the capability's `with` has ended. Marking a callback parameter `@borrowed` promises that the host uses it only during the call, allowing capabilities in the callback's `R` (E5004 if placed on anything else).
+- **No functions at the boundary.** A program does not give one of its functions to the host, and the host does not give one of its functions to the program:
+  - To react to what happens on the host, the program waits for it with an `@external suspend fn`, and then calls its own function. Such a call receives only what happens while it waits, so host code that must not lose events keeps them in a queue and gives them to the next call.
+  - To use a function of the host, the program holds it as a value of an `@external type`, and calls it through another external function.
+  - An answer that the host needs on the spot, before the program can run, is written on the host side.
 
 ## Exceptions, failures, and asynchronous host calls
 
@@ -139,7 +155,6 @@ External function declarations cannot write a `fails` clause. Instead:
 - Any exception thrown by a JS host function (or a rejected Promise from an `@external suspend fn`, or an uncaught exception thrown later in a host timer callback) becomes a **defect** (chapter 5). On C, there are no exceptions; a host error that should be a defect is reported with `em_complete_defect` in a `suspend fn`, while `abort` or a signal terminates the process.
 - Recoverable host failures are returned as boundary values (for example an integer status code or an empty string) and converted to `fail` inside the Emela handler.
 - Unpaired UTF-16 surrogates from JS and invalid UTF-8 byte sequences from C are replaced with `U+FFFD` at the boundary.
-- A defect raised inside an Emela callback propagates out as the original defect rather than being re-wrapped as a host exception.
 
 ### Asynchronous host calls (`[ext.call]`, `[target.js.abort]`, `[ext.c-host]`)
 
@@ -180,6 +195,7 @@ Calling an `@external suspend fn` is a three-part exchange between Emela's runti
   - `emela.h` provides completion functions per return type (`em_complete_int`, `em_complete_int64`, `em_complete_uint8`, `em_complete_uint`, `em_complete_uint64`, `em_complete_float`, `em_complete_bool`, `em_complete_string`, `em_complete_bytes`, `em_complete_unit`, `em_complete_handle`, and `em_complete_defect`).
   - Completion must be called **exactly once** per `task` — either immediately inside the C function (the fiber continues without suspending) or later from a callback or another thread (completion functions are thread-safe; other `em_*` functions must be called on the runtime thread). A second completion or a mismatched completion type is a defect.
   - `em_after`, `em_on_readable`, and `em_on_writable` register waits on the native runtime's event loop, and `em_on_cancel` registers the cancellation callback. Even after cancellation, the C side calls a completion function once so the runtime can reclaim the task record.
+  - A host with an event loop of its own can run it on the runtime's thread. It enters its loop inside a callback registered with `em_after`, `em_on_readable`, or `em_on_writable`. In that loop, `em_waits` tells it which file descriptors and which timeout to wait for, and `em_run_ready` does, without waiting, what is ready. When `em_run_ready` returns `false`, the launch has ended, and the host must leave its loop (`[target.native.event-loop]`).
 
 ## `@export` and entry adapters
 
@@ -202,7 +218,7 @@ pub fn greet(name: String) -> String {
 
 - Parameters and return value must be boundary types (E5101).
 - `E` must be empty, and `R` may contain only the host effects `Async` and `Io` (E4301) — never a host kind, because an exported function does not know which kind of host called it.
-- Each call from the host runs as its own independent launch. On JS, an exported function that may suspend returns a `Promise` (rejecting on a defect); a non-suspending export returns its value directly and throws on a defect (`[target.js.module]`, `[target.js.outcome]`). On native, only non-`Async` exports are currently supported (E5202), and calling an export re-entrantly while Emela code is already running on the same thread is a defect (`[target.native.export]`).
+- Each call from the host runs as its own independent launch. On JS, an exported function that may suspend returns a `Promise` (rejecting on a defect); a non-suspending export returns its value directly and throws on a defect (`[target.js.module]`, `[target.js.outcome]`). On native, only non-`Async` exports are currently supported (E5202), and a defect in an export ends the whole process with exit status `101`. Calling an export while a launch is already running on the same thread is such a defect, and no `release` of the running launch runs (chapter 11, `[target.native.export]`).
 
 ### Entry adapters (`[ext.entry]`, `[lib.http-service]`)
 
@@ -251,7 +267,7 @@ Chapter 18 looks behind that curtain to explain how the current compiler and its
 
 - `@external` declares host functions per language (`js`, `wasm`, `c`), checked only when reachable from the entry point. Dependencies using `@external` must be explicitly permitted in `[external]` of `Pome.toml`.
 - `pure fn` declares a host function with no side effects (adding nothing to `R`); every other `@external` function adds the module's `External` (removed only by handlers in that module) and `Io` (provided only by entries), plus `Async` for `suspend fn` and any declared host kinds.
-- Only boundary types (numbers, `Bool`, `String`, `Bytes`, `Array`, `()`, `@external type`, and callbacks) cross the boundary. Host exceptions become defects; recoverable errors are returned as values and turned into `fail` in handlers.
+- Only boundary types (numbers, `Bool`, `String`, `Bytes`, `Array`, `()`, and `@external type`) cross the boundary; functions do not. Host exceptions become defects; recoverable errors are returned as values and turned into `fail` in handlers.
 - Asynchronous host calls (`@external suspend fn`) pair start, cancellation, and completion via Promises + `AbortSignal` on JS and `em_task *` + `emela.h` on C.
 - `@export` exposes boundary-typed functions as independent launches, while `@entry` adapters such as `Http.serve` bridge host protocols to plain testable Emela functions.
 - `Rootstock` is the bundled-only, unspecified layer that hides the standard library's internal primitives and runtime from user programs.

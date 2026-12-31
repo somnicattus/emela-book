@@ -178,6 +178,8 @@ fn takes_three_seconds() {
 
 `State(start)` が `TestClock` 用の時刻を保持し、`State([])` が `TestConsole` 用の出力行を保持します（型引数が `Instant` と `List[String]` で異なるため、1 つの `with` に並べても衝突しません）。それぞれのテストは `countdown` を一切変更せず、何も引数として渡さずに、`countdown` が何をしたか（出力した行と費やした時間）を観測しています。`TestClock` も `TestConsole` もホストに到達しないため、テスト対象の実行は `Io` も `Async` も要求しません（`[effect.host-access]`、`[effect.state]`）。2 つのテストを合わせても 1 秒よりずっと短い時間で終わります。
 
+> **0.30 より後のバージョン。** 仕様には、これらのハンドラの次の形がすでに書かれています。`TestConsole` と `TestClock` は、`with out = State([]), err = State([]) { with TestConsole(out:, err:) { ... } }` のように、状態を引数として受け取ります（`[effect.state]`）。バージョン 0.30 のハンドラはここで示した形であり、後のバージョンで置き換えられます。
+
 同じパターンは独自のエフェクトにもそのままスケールします。たとえばデータベース用の独自エフェクトを宣言するアプリケーションでは、テスト用のハンドラも宣言して通常はレイヤにまとめ、テストでは `with AppTest() { ... }` の下でコードを実行します（第 10 章）。
 
 ## テストルート

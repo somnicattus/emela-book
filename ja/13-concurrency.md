@@ -4,7 +4,7 @@
 
 ## `suspend fn`、`Async`、`Immediate`
 
-中断し得ることを示すのは本体のない宣言だけです。すなわち `effect` 内の `suspend fn` 操作や `suspend handler` メンバ（`[effect.decl]`）、および `@external suspend fn`（`[ext.decl]`）です。ハンドラは `suspend fn` 操作も通常の `fn` として値を直接返して実装します。`resume` パラメータも露出した継続もありません（`[effect.handler]`）。
+中断し得ることを示すのは本体のない宣言だけです。すなわち `effect` 内の `suspend fn` 操作や `suspend dyn handler` メンバ（`[effect.decl]`）、および `@external suspend fn`（`[ext.decl]`）です。ハンドラは `suspend fn` 操作も通常の `fn` として値を直接返して実装します。`resume` パラメータも露出した継続もありません（`[effect.handler]`、`[effect.dyn-handler]`）。
 
 ```emel
 import Std.Clock.{Clock}
@@ -19,10 +19,13 @@ handler InstantDelay: Delay {
   }
 }
 
-handler RealDelay: Delay {
-  fn pause(ms) {
-    clock <- Clock
-    clock.sleep(ms)
+dyn handler RealDelay() -> Delay {
+  with clock = Clock {
+    provide {
+      fn pause(ms) {
+        clock.sleep(ms)
+      }
+    }
   }
 }
 
@@ -50,15 +53,15 @@ $ emela run
 
 - `step` は通常の呼び出し構文で `delay.pause(50)` を呼び出しており、シグネチャにも `uses { Delay }` としか書いていません。関数が中断し得るかどうかは、その `R` に含まれるエフェクトから決まります。
 - `handler InstantDelay` では、`fn pause(_)` がその場で `()` を返します。ハンドラの実装に `suspend fn` と書くとコンパイルエラー（E4017）になります。本体が中断してよいかどうかは `effect` 宣言の側ですでに決まっているからです。
-- 実際に中断するかどうかはハンドラによって決まります。`InstantDelay` は中断するものを何も呼ばないため、`with InstantDelay { step(41) }` で `Delay` を提供すると `R` から `Delay` が取り除かれて非 `Immediate` な要素が残らず、式全体が `Immediate` となって `run_immediate` に渡せます。これに対して `RealDelay` は `clock.sleep(ms)` を呼ぶため要件に `Clock` が残り、`with RealDelay { step(41) }` は `run_immediate` に渡せません。
+- 実際に中断するかどうかはハンドラによって決まります。`InstantDelay` は中断するものを何も呼ばないため、`with InstantDelay { step(41) }` で `Delay` を提供すると `R` から `Delay` が取り除かれて非 `Immediate` な要素が残らず、式全体が `Immediate` となって `run_immediate` に渡せます。これに対して `RealDelay` は、`sleep` が中断し得る `Clock` を要求します。そのため `with RealDelay() { step(41) }` の `R` には `Clock` が残り、`run_immediate` に渡せません。
 - `Async` は、ホストからの完了を待つことを表すホストエフェクトです（`[effect.async]`、`[effect.host]`）。ユーザーが `Async` のハンドラを書いたり、`<-` や `use` で取得したりすることはできず、ホスト（`main`、テスト、エクスポート）だけが提供します。`Async` を要求するのは `@external suspend fn` だけです（また `Async` を含む集合には `Io` も含まれます、`[effect.host-access]`）。Emela 内で作業を調整する組み込みの中断ハンドラ――`Tasks`、`Task.Background`、`Semaphore`、`Queue`、`Generator`――は **`Async` を要求しません**。
 - 通常の `fn` 操作は中断できません（`[effect.decl]`）。本体は `Immediate` な `R` を持つか、中断し得る呼び出しを一切含まないかのいずれかでなければなりません（E4303）。
 
 ### `Immediate` を強制する
 
-ホスト関数に渡すコールバック（第 17 章）など、中断しては困る場所があります。Emela は言語中のあらゆる関数や呼び出しに印を付ける代わりに、組み込みのエフェクト集合制約 `R: Immediate` で「中断してはならない」ことを表現します（`[type.effect-bound]`）。
+コードが中断しては困る場所があります。たとえば、状態を読み、渡された関数を呼び、その後で状態を書き込む関数は、その間にほかのタスクが状態を変えないことを必要とする場合があります。Emela は言語中のあらゆる関数や呼び出しに印を付ける代わりに、組み込みのエフェクト集合制約 `R: Immediate` で「中断してはならない」ことを表現します（`[type.effect-bound]`）。
 
-- `suspend fn` も `suspend handler` メンバも持たず、`Async` でもないエフェクトは `Immediate` です。`Io`、`External`、およびホスト種別（`ProcessHost`、`PageHost`、`[effect.host-kind]`）はいずれも `Immediate` です。
+- `suspend fn` も `suspend dyn handler` メンバも持たず、`Async` でもないエフェクトは `Immediate` です。`Io`、`External`、およびホスト種別（`ProcessHost`、`PageHost`、`[effect.host-kind]`）はいずれも `Immediate` です。
 - すべての要素が `Immediate` であるエフェクト集合は `Immediate` です（空集合は `Immediate` です）。
 
 `Clock`（`sleep` が `suspend fn`）を使う関数を `run_immediate` に渡すとコンパイルエラーになります。
@@ -109,7 +112,7 @@ error[E4302]: effect `Clock` may suspend, but `R` of `run_immediate` must be `Im
   - 待っていたタスクは、その待ちに答えが返ったときに実行可能になります（`Queue` の `close` や複数の待ち手が `join` していたタスクの終了のように一度に複数が起こされるときは、待ち始めた順に起こされます）。
   - 待っていたタスクが割り込まれたときは、その時点で実行可能になります。
 - タスクを切り替えるとき、ランタイムはホストが届けた完了を受け取ることがあります（有限回の切り替えの後には必ず受け取るため、互いに起こし合うタスクがホストを締め出し続けることはありません。ただし `R` が `Immediate` な `with` の内側は先に最後まで走り切ります）。
-- *中断点*（suspension point）とは、`suspend fn` 操作の呼び出し、`@external suspend fn` の呼び出し、または `suspend handler` メンバを開く箇所です。割り込みはここで効力を発揮します。
+- *中断点*（suspension point）とは、`suspend fn` 操作の呼び出し、`@external suspend fn` の呼び出し、または `suspend dyn handler` メンバを開く箇所です。割り込みはここで効力を発揮します。
 
 中断し得る呼び出しを含まない区間は、他のタスクから見て*アトミック*に実行されます。
 
@@ -168,7 +171,7 @@ pair: ("user", "orders"), elapsed: 100ms
 - `with tasks = Tasks()` の本体が値を返すと、残っているタスクは開始順に割り込まれ、`Tasks` の `release` はすべてのタスクが（自身の `release` を含めて）アンワインドし終えるまで待ちます。
 - いずれかのタスクが失敗する（`fail` または欠陥）と、兄弟タスクが開始順に割り込まれ、その後に本体へ次の中断点で失敗が届けられます。すべてのタスクがアンワインドした後、`with` はその失敗で終了します。複数のタスクが失敗した場合は最初の失敗が結果になり、残りはノート（`note: another task also failed: <cause>`）として表示されます。
 - グループは本体が終わったとき、またはタスクが失敗したときに閉じます。閉じたグループに対して `start` を呼ぶと欠陥（`tasks were used after they closed`）になります。
-- `Task[A]` は `@external pub type Task[A] uses Tasks` として宣言された*ケイパビリティ束縛型*（`[type.rules]`）です。グループのケイパビリティを型に記録しているため、`Task[A]` はグループの `with` の外へ出られません。
+- `Task[A]` は `@intrinsic pub type Task[A] uses Tasks` として宣言された*ケイパビリティ束縛型*（`[type.rules]`）です。グループのケイパビリティを型に記録しているため、`Task[A]` はグループの `with` の外へ出られません。
 - `Tasks()` の `E` と `R` はその中で開始されたタスクから推論され、`with` の*外側*で確定します（`[task.group]`）。そのため次の性質が成り立ちます。
   - タスクは自分自身が属する `Tasks()` のケイパビリティ（および無名の `Tasks`）を使えません（E4405）。したがってタスクは兄弟タスクを開始したり同じグループの `Task` を `join` したりできません。タスクの `join` は本体が行うか、タスク側が独自の `Tasks()` を開く、`Queue` を通じて本体に依頼する、あるいは外側の `Tasks()` を使います。
   - 呼び出し元のグループでタスクを開始する補助関数は、集合型パラメータ `E`・`R` を持つケイパビリティパラメータを取り、自身のタスクが要するエフェクトを列挙します（`fn crawl[E, R](tasks: use Tasks[E, { Http, R }], url: String) -> ()`）。より大きい `E` や `R` を持つグループはより小さい要件を満たします。
@@ -353,7 +356,7 @@ Emela は、不要になったコードを*閉じる*ことと、誰も前進で
 
 走れるものが何もなく、待っているものを起こせるものもない状態は*枯渇*（exhaustion）であり、**欠陥**になります（`[dyn.suspend]`、`[dyn.defect]`）。
 
-- **局所枯渇（`deadlock`）。** 各 `with` はその内側のコード（自身の `init`・`release`・本体、内部で作られた `Tasks()`・`Task.Background` のタスク、内部で作られた `Generator` の本体）を監視します。そのすべてが待機状態にあり、しかも各自が待っている相手がその `with`（またはさらに内側の `with`）で作られたものだけである場合、ケイパビリティは `with` の外へ出られないため（`[effect.escape]`）外側から起こす手段はあり得ません。この条件を満たす最も内側の `with` は、外側で何が動いているかに関わらず直ちに中身を閉じ、`deadlock` 欠陥で終了します。
+- **局所枯渇（`deadlock`）。** 各 `with` はその内側のコード（自身のセットアップ・`release`・本体、内部で作られた `Tasks()`・`Task.Background` のタスク、内部で作られた `Generator` の本体）を監視します。そのすべてが待機状態にあり、しかも各自が待っている相手がその `with`（またはさらに内側の `with`）で作られたものだけである場合、ケイパビリティは `with` の外へ出られないため（`[effect.escape]`）外側から起こす手段はあり得ません。この条件を満たす最も内側の `with` は、外側で何が動いているかに関わらず直ちに中身を閉じ、`deadlock` 欠陥で終了します。
 - **大域枯渇。** `@external suspend fn` の呼び出しがまだ待っている状態で、ホストから「これ以上完了は届かない」と報告された場合、待っている各呼び出しが待ち始めた順に ``the host will not complete `f` ``（外部関数名付き）という欠陥で終了します。
 - **仮想時刻は枯渇しない。** `TestClock` の待機は他に走れるものがなくなったときに時刻を進めるため、枯渇にはなりません（`[effect.state]`）。
 
@@ -516,7 +519,7 @@ $ emela run
 
 ## まとめ
 
-- 中断を示すのは宣言（`suspend fn`、`suspend handler`、`@external suspend fn`）だけです。関数・呼び出し・ハンドラの実装には `suspend` も `resume` 引数も書きません。
+- 中断を示すのは宣言（`suspend fn`、`suspend dyn handler`、`@external suspend fn`）だけです。関数・呼び出し・ハンドラの実装には `suspend` も `resume` 引数も書きません。
 - `Async` を要するのは `@external suspend fn` だけであり、`Tasks`・`Task.Background`・`Semaphore`・`Queue`・`Generator` は `Async` を要求しません。`R: Immediate` は中断してはならない場所での中断を静的に禁止します。
 - タスクは単一スレッド上の協調ファイバとして、公平性の自動 yield なしの FIFO 順で動きます。タスクは待つか終わるまで走り続け、中断し得る呼び出しを含まない区間はアトミックに実行されます。
 - すべてのタスクは `Tasks()`（終了時に残りを割り込み、失敗時に兄弟を止め、終了・失敗で閉じ、タスクが自分自身の `Tasks` ケイパビリティを使うことを禁止する）または `Task.Background`（タスク完了を待ち、閉じず、失敗を `on_failure` へ渡す）の中で動きます。

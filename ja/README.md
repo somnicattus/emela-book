@@ -21,22 +21,22 @@
 ### 第 I 部　日常の Emela
 
 1. [データ](01-data.md)：基本型、`type`、`enum`、タプル、型パラメータ、`const`、`derive` の使い方。（`[data]`、`[trait.derive]`）
-2. [関数と式](02-functions.md)：`fn`、引数の名前、型パラメータ、ブロックと束縛、演算子、`if`、`match` とパターン、実験的機能 `ensure`。（`[fn.decl]`、`[fn.args]`、`[fn.block]`、`[fn.operator]`、`[fn.if]`、`[fn.match]`、`[fn.ensure]`）
+2. [関数と式](02-functions.md)：`fn`、引数の名前、型パラメータ、ブロックと束縛、演算子、`if`、`match` とパターン、実験的機能 `default-arguments` と `ensure`。（`[fn.decl]`、`[fn.args]`、`[fn.block]`、`[fn.operator]`、`[fn.if]`、`[fn.match]`、`[fn.ensure]`）
 3. [値としての関数](03-functions-as-values.md)：関数を渡す、無名関数とそのキャプチャ、関数型、パイプ `|>`、メソッド呼び出し `x.f(a)`、ローカル関数、実験的機能 `markup`。（`[fn.decl]`、`[type.fn]`、`[fn.pipe]`、`[type.rules]`、`[fn.local]`、`[fn.markup]`）
 4. [値を変えない繰り返し](04-repetition.md)：リストを走査する関数、`List.fold`、再帰、末尾呼び出しの保証、`loop` 式、リストの構築、イミュータビリティ。（`[fn.loop]`、`[api.list]`、`[dyn.memory]`）
-5. [エラー](05-errors.md)：`error`、`fail`、`fails` 節、`escape`、引数として渡す関数のエラー、`Option` とエラーの使い分け、`main` に到達したエラー、欠陥。（`[error]`、`[dyn.error]`、`[lib.api-rules]`）
-6. [エフェクトを使う](06-using-effects.md)：エフェクトエイリアス `x <- E` と操作、`uses`、`with`、ホストエフェクト `Io`、標準ライブラリのハンドラとレイヤ `Platform()`・`Process()`、ハンドラの差し替え、関数値のエフェクト、待機する呼び出し。（`[effect.use]`、`[effect.with]`、`[effect.host-access]`、`[lib.layers]`）
+5. [エラー](05-errors.md)：`error`、`fail`、`fails` 節、`escape`、引数として渡す関数のエラー、`Option` とエラーの使い分け、`Result` と後置演算子 `!`・`?`、`main` に到達したエラー、欠陥。（`[error]`、`[api.result]`、`[dyn.error]`、`[lib.api-rules]`）
+6. [エフェクトを使う](06-using-effects.md)：エフェクトエイリアス `x <- E` と操作、`uses`、`with` と `scoped with`、ホストエフェクト `Io`、標準ライブラリのハンドラとレイヤ `Platform()`・`Process()`、ハンドラの差し替え、関数値のエフェクト、待機する呼び出し。（`[effect.use]`、`[effect.with]`、`[effect.host-access]`、`[lib.layers]`）
 7. [モジュールとパッケージ](07-modules.md)：モジュールとしてのファイル、`import`、`pub`、`opaque`、Pome、依存関係とロック、`@external` の許可、ライブラリのバージョン検査、公開シグネチャを調べる `emela lint`。（`[module]`、`[pome.overview]`、`[cmd.pome]`、`[cmd.lint]`）
 8. [テスト](08-testing.md)：`@test`、`assert` とそのレポート、失敗のテスト、`State` と組み合わせるテストハンドラ、仮想時刻、テストルート、`emela test`。（`[test]`、`[cmd.test]`、`[api.test-handlers]`）
 
 ### 第 II 部　基盤
 
 9. [トレイト](09-traits.md)：`trait`、`impl`、仮引数パターンと `by` による委譲、境界、`derive` の詳細。（`[trait]`）
-10. [エフェクトとハンドラを定義する](10-effects-and-handlers.md)：`effect`、フィールドと状態を持つ `handler`、`with` 項目の括弧、名前付き `with` 項目とケイパビリティ型 `use E`、エフェクトの提供元を束縛する `x = E`、`captures(H)`、ハンドラメンバ、パラメータとハンドラメンバを持つ `layer`、ラベルと `X by S`、`Io` と `External`、`State`、ケイパビリティが漏洩できない理由。（`[effect]`、`[effect.layer]`、`[effect.label]`、`[effect.host-access]`）
-11. [リソースのライフタイム](11-resources.md)：`init` と `release`、`with` のスコープ、失敗時の解放、解放の順序、実験的機能 `dyn handler`。（`[effect.handler]`、`[effect.dyn-handler]`、`[dyn.with]`、`[dyn.memory]`）
+10. [エフェクトとハンドラを定義する](10-effects-and-handlers.md)：`effect`、静的なハンドラ（`handler`）と動的なハンドラ（`dyn handler`）、名前付き `with` 項目とケイパビリティ型 `use E`、エフェクトの提供元を束縛する `x = E`、`captures(H)`、ハンドラメンバ、パラメータとハンドラメンバを持つ `layer`、ラベルと `X by S`、`Io` と `External`、`State`、ケイパビリティが漏洩できない理由。（`[effect]`、`[effect.layer]`、`[effect.label]`、`[effect.host-access]`）
+11. [リソースのライフタイム](11-resources.md)：`dyn handler` のセットアップ・`provide`・`release`、`with` のスコープ、失敗時の解放、解放の順序、セットアップの中で他のリソースを開くこと、0.30 より前のハンドラの書き換え。（`[effect.dyn-handler]`、`[effect.handler]`、`[dyn.with]`、`[dyn.memory]`）
 12. [ジェネレータと `for`](12-generators.md)：`for` と `break`、`Std.Seq`、`Yield` と `Generator`、`for` の展開、クローズと `release`、局所枯渇。（`[fn.loop]`、`[api.std.generator]`、`[api.std.seq]`、`[dyn.suspend]`）
 13. [中断と構造化並行性](13-concurrency.md)：`resume` のない `suspend fn` 操作、`Async` と `Immediate`、公平性のための自動 yield がない FIFO 順の協調ファイバ、`Tasks` と `Task.Background`、コンビネータ、`Exit.attempt` と `Cause`、割り込みと枯渇（`deadlock` とホスト未完了）、`Semaphore` と `Queue`。（`[effect.decl]`、`[effect.async]`、`[type.effect-bound]`、`[task]`、`[dyn.suspend]`）
-14. [合成による設計](14-composition.md)：`opaque` による内部表現の隠蔽、インターフェースとしてのトレイト、インターフェースとしてのエフェクトとその実装としてのハンドラ、ラベルや名前付き項目による役割の分離、パラメータ付きレイヤによる配線、フィールドに保持したケイパビリティへの `by` による委譲。
+14. [合成による設計](14-composition.md)：`opaque` による内部表現の隠蔽、インターフェースとしてのトレイト、インターフェースとしてのエフェクトとその実装としてのハンドラ、ラベルや名前付き項目による役割の分離、パラメータ付きレイヤによる配線、キャプチャしたケイパビリティへの `by` による委譲。
 15. [型が排除するもの](15-what-types-rule-out.md)：`E` と `R`（`Io`・`Async`・`External`・ホスト種別を含む）が記録するもの、`E` と `R` の包含関係、`Immediate` と `Pure`、漏洩できないケイパビリティ（`captures(H)`）、網羅性。（`[type]`、`[effect.host-access]`、`[effect.host-kind]`）
 
 ### 第 III 部　ホストとターゲット
@@ -61,20 +61,20 @@
 |---|---|---|---|
 | Java | インターフェース、依存性注入、検査例外 | `null`・クラス・継承のないイミュータブルな代数的データ型、`while` や変数を書き換えるループなし（`for` はジェネレータを走査する）、DI コンテナに代わる型付きエフェクトとハンドラ | はじめに、第 I 部すべて、次に 9〜14 章 |
 | Go | 継承なしの合成、例外ではなく明示的なエラー、暗黙の型変換・演算子オーバーロードなし、`async`/`await` の色分けなし、一体型ツールチェイン（`fmt`・`test`・`doc`） | `nil`・ゼロ値・ポインタ・可変変数なし、代数的データ型と網羅的 `match`、単一の `error` 値ではなく別の型チャネルで追うエラー、`context.Context` や `defer` に代わる型付きエフェクトとハンドラ、シングルスレッドの協調ファイバ | はじめに、第 I 部すべて、次に 9〜14 章 |
-| Haskell | 代数的データ型、クロージャ、型クラス | 正格評価、モナドの代わりのエフェクト、ホストアクセスを表す `Io`、高カインド型なし、戻り値型の外にあるエラー（デフォルトでは `Result` なし、実験的機能 `option-error-operators` で局所変換を追加） | はじめに、5、6 章、第 II 部、付録 B |
-| Rust | データを持つ enum、`match`、トレイトと `derive`、`Option` | 戻り値型の外にあるエラー（デフォルトでは `Result` や `?` なし、実験的機能 `option-error-operators` で局所変換を追加）、自動メモリ管理（所有権・借用・可変変数なし）、エフェクトと `Drop` に代わるハンドラの `init`/`release` | はじめに、4〜6 章、9〜13 章、18 章 |
-| Gleam | イミュータブルな値、`while` や変数を書き換えるループなし、パイプ、カスタム型、JS ターゲット | 戻り値型の外にあるエラー、エフェクトとハンドラ（`init`/`release`）、トレイト、ジェネレータと `for` | はじめに、5、6 章、9〜13 章 |
+| Haskell | 代数的データ型、クロージャ、型クラス | 正格評価、モナドの代わりのエフェクト、ホストアクセスを表す `Io`、高カインド型なし、戻り値型の外にあるエラー（関数は `Result` を返さず、後置の `!` と `?` が両者を変換する） | はじめに、5、6 章、第 II 部、付録 B |
+| Rust | データを持つ enum、`match`、トレイトと `derive`、`Option` | 戻り値型の外にあるエラー（関数は `Result` を返さず、エラーは `?` なしで伝わる。後置の `?` は意味が異なり、エラーを値に変える）、自動メモリ管理（所有権・借用・可変変数なし）、エフェクトと `Drop` に代わるハンドラの `release` | はじめに、4〜6 章、9〜13 章、18 章 |
+| Gleam | イミュータブルな値、`while` や変数を書き換えるループなし、パイプ、カスタム型、JS ターゲット | 戻り値型の外にあるエラー、エフェクトとハンドラ（`release` を含む）、トレイト、ジェネレータと `for` | はじめに、5、6 章、9〜13 章 |
 | JavaScript, TypeScript, Python, C#, Kotlin, Swift | `async`/`await` や `suspend fun`、ジェネレータ、Promise や Task、キャンセル | 関数や呼び出しに印のない中断、可変ループのないイミュータブルな値、型付きエラー、エフェクトとハンドラ | はじめに、第 I 部すべて、次に 10〜13 章 |
 | ZIO, Effect-TS | 型付きのエラーと要件チャネル、レイヤ、ファイバ | ダイレクトスタイル、言語機能としてのハンドラ、`with` に静的に閉じ込められるケイパビリティ | はじめに、5、6 章、10〜14 章 |
-| Koka, OCaml 5, Effekt | エフェクトハンドラ | ユーザー定義ハンドラに継続や `resume` がない（代わりに組み込みの `Generator` と `Tasks`）、エフェクトとは分離されたエラー、`init` と `release`、ホストアクセスの `Io`、および（OCaml 5 とは異なり）静的に追跡されるエフェクトとケイパビリティのスコープ | はじめに、5 章、10〜13 章、18 章 |
+| Koka, OCaml 5, Effekt | エフェクトハンドラ | ユーザー定義ハンドラに継続や `resume` がない（代わりに組み込みの `Generator` と `Tasks`）、エフェクトとは分離されたエラー、`release` を持つ `dyn handler`、ホストアクセスの `Io`、および（OCaml 5 とは異なり）静的に追跡されるエフェクトとケイパビリティのスコープ | はじめに、5 章、10〜13 章、18 章 |
 | ターゲットとしての C, WASM, JS | 出力形式、ホストインターフェース | エフェクトがホストとどう接するか | はじめに、1〜6 章、第 III 部 |
 
 ### 中断と並行性
 
 多くの読者が抱いている待機と並行性のモデルは、他のどの要素よりも Emela のモデルと異なるため、付録 A のガイドではこれを独立して比較します。すべてのガイドの出発点となる事柄は次のとおりです。
 
-- 非同期のための構文はありません。中断する可能性があることを示すのはエフェクト操作の宣言（`suspend fn`）、`suspend handler` メンバ、`@external suspend fn` だけで、関数シグネチャや呼び出しには何の印も付きません。関数が中断し得るかどうかは推論される `R` に表れます。
-- ユーザー定義のハンドラは `suspend fn` 操作も通常の `fn` 操作と同じように値を返して実装します。`resume` 引数も露出した継続もありません。中断するものを呼ばないハンドラは `Async` を足さずにそのエフェクトを取り除き、`R` は `Immediate` のまま保たれます。ホストエフェクト `Async` を要するのは `@external suspend fn` だけで、組み込みの `Tasks`・`Task.Background`・`Semaphore`・`Queue`・`Generator` は `Async` を要しません。ホストに渡すコールバックなど、中断しては困る場所では型が `Immediate` を要求します（`pure fn` のコールバックでは `Pure`）。
+- 非同期のための構文はありません。中断する可能性があることを示すのはエフェクト操作の宣言（`suspend fn`）、`suspend dyn handler` メンバ、`@external suspend fn` だけで、関数シグネチャや呼び出しには何の印も付きません。関数が中断し得るかどうかは推論される `R` に表れます。
+- ユーザー定義のハンドラは `suspend fn` 操作も通常の `fn` 操作と同じように値を返して実装します。`resume` 引数も露出した継続もありません。中断するものを呼ばないハンドラは `Async` を足さずにそのエフェクトを取り除き、`R` は `Immediate` のまま保たれます。ホストエフェクト `Async` を要するのは `@external suspend fn` だけで、組み込みの `Tasks`・`Task.Background`・`Semaphore`・`Queue`・`Generator` は `Async` を要しません。状態の読み取りと書き込みの間で呼ぶ関数など、中断しては困る場所では型が `Immediate` を要求します。
 - タスクは 1 つのスレッド上で協調的に切り替わるファイバ上で動き、切り替わるのはまだ結果が揃っていない待機やホストの完了待ちに入ったときのみです。公平性のための自動 yield はなく、タスクは待つまで走り続け、実行可能になったタスクは実行可能になった順に走ります。中断し得る呼び出しを含まない区間は 1 ステップとして実行されます。並列実行（パラレリズム）はなく、スレッドもロックもありません。
 - タスクは `Tasks` または `Task.Background` の中でのみ開始でき、開始した `with` が終わる前に終了します。単一のタスクに割り込む関数はありません。
 - 不要になったコードを閉じる操作は割り込み（`interrupted`）として働きます。一方、走れるものがなく、待っているものを起こせるものもない状態は*枯渇*（exhaustion）という欠陥（内側の `with` が局所的に検出する `deadlock`、またはランタイムが大域的に検出するホスト未完了）となり、各タスクが何を待っているかが一覧で報告されます。
@@ -89,7 +89,7 @@ Go（goroutine）、Java（仮想スレッド）、Haskell（`forkIO`）、BEAM 
 | 切り替えと公平性 | プリエンプティブ、または公平性のための yield があり、実行順は非決定的 | 公平性 yield のない厳密な協調実行。まだ結果が揃っていない待機でのみ FIFO 順に切り替わる |
 | アトミック性と状態 | プリエンプションや並列コアのため、ロック・アトミック操作・チャネル・STM・独立ヒープが必要 | 中断し得る呼び出しを含まない区間はアトミックに実行される。ロック不要で、`Immediate` が型でアトミック性を保証する |
 | 型での中断の扱い | ブロックする呼び出しは関数型に区別されない（Haskell の `IO` も副作用全般の区別） | 呼び出しに印を付けずに、中断し得るかどうかを `R` で追跡する（`Immediate` か中断し得るエフェクトか、ホスト待機は `Async`） |
-| 寿命とデッドロック | 既定では非構造化が多い（`go`・`forkIO`・`spawn`）。デッドロックは黙って止まるか、大域的にのみ失敗する | 常に `Tasks` または `Task.Background` の範囲に閉じる。局所・大域の枯渇は各タスクが何を待っているかを一覧で示す欠陥として報告される |
+| 寿命とデッドロック | 既定では非構造化が多い（`go`・`forkIO`・`spawn`）。デッドロックは黙って止まるか、大域的にのみ失敗する | 常に `Tasks` または `Task.Background` の範囲に閉じる。局所の枯渇と、ホストが知らせる場合の大域の枯渇は、各タスクが何を待っているかを一覧で示す欠陥として報告される |
 
 #### 言語別の対比
 
@@ -108,7 +108,7 @@ Go（goroutine）、Java（仮想スレッド）、Haskell（`forkIO`）、BEAM 
 
 - 各章は Emela 自身の言葉でルールを述べます。他言語との比較は各章ではなく付録 A にまとめます。
 - 章がルールに依拠する箇所には仕様のセクション名（`[effect.handler]`）を記載し、読者が正確な文言を参照できるようにします。
-- コード例は `emela fmt` の出力に一致させます。本書は [emela-lang/spec](https://github.com/emela-lang/spec/blob/main/spec/README.md) の 0.30 仕様を追従しており、実装済みの機能については現在のコンパイラで動作を確認していますが、採択済みで実装途上の 0.30 提案に関わる例は実装が入り次第検証します。特記がない限り、記載する出力は JS ターゲットでの `emela run` の出力です。
+- コード例は `emela fmt` の出力に一致させます。本書は [emela-lang/spec](https://github.com/emela-lang/spec/blob/main/spec/README.md) の 0.30 仕様を追従しており、例はそのバージョンのコンパイラで確認しています。特記がない限り、記載する出力は JS ターゲットでの `emela run` の出力です。
 - 現在の実装と言語仕様は切り分けて記述します。現在のコンパイラの挙動について述べる文はその旨を明記します。
 
 ## ライセンス

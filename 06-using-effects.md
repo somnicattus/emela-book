@@ -94,11 +94,14 @@ The only requirements that `main` may leave to the host are the host effects `Io
 
 ## Providing effects
 
-`with` lists one or more items, separated by commas, and provides their effects to its block. The value of the `with` is the value of its block. When a `with` has several items, the item list can be enclosed in parentheses and split across lines, with an optional trailing comma (`[effect.with]`, `[fmt.wrap]`):
+`with` lists one or more items, separated by commas, and provides their effects to its block. The value of the `with` is the value of its block. When a `with` has several items that do not fit on one line, `emela fmt` encloses the list in parentheses and puts each item on a line of its own (`[effect.with]`, `[fmt.wrap]`):
 
 ```emel
 with (
   Platform(),
+  State(Instant.from_unix_milliseconds(1_767_139_200_000)),
+  TestClock,
+  State([]),
   TestConsole,
 ) {
   countdown(3)
@@ -110,9 +113,36 @@ The standard library has a handler for each effect of the platform, named after 
 - `Platform` (in `Std.Platform`) has the handlers that every host has: Console, Clock, Random and Http.
 - `Process` (in `Std.Process`) has `Platform()` and the handlers that need a process: its arguments, standard input and output, environment variables, files, TCP, and running other programs (`Std.Command`).
 
-So `main` is usually `with Platform() { ... }`, or `with Process() { ... }` when it reads files or arguments. Layers — and handlers that initialize state or open a resource — are written with parentheses (`Platform()`, `Process()`, or with arguments such as `AppLive(url:)` in chapter 10), while stateless handlers with only operations (`SystemConsole`, `TestConsole`) are written without them (`[effect.with]`).
+So `main` is usually `with Platform() { ... }`, or `with Process() { ... }` when it reads files or arguments. Layers, and handlers that take arguments or prepare something before the block runs, are written with parentheses (`Platform()`, `State([])`, `AppLive(url:)` in chapter 10). Handlers that have only operations (`SystemConsole`, `TestConsole`) are written without them (`[effect.with]`).
 
 Operations of the effects of the platform can fail. Reading a line of standard input, for example, can fail with `InvalidInput` when the input is not valid text. An operation that can fail says so with `fails` in the declaration of its effect, and a call of it fails like a call of a function that can fail (chapter 5).
+
+### `scoped with`
+
+When the block of a `with` would be the whole rest of the enclosing block, `scoped with` provides the same effects without another level of braces (`[fn.block]`):
+
+```emel
+import Std.Clock.{Clock}
+import Std.Console.{Console}
+import Std.Platform.{Platform}
+
+fn main() {
+  scoped with Platform()
+  console <- Console
+  console.print_line("wait")
+  clock <- Clock
+  clock.sleep(100)
+  console.print_line("done")
+}
+```
+
+```console
+$ emela run
+wait
+done
+```
+
+The statements after `scoped with` are its block, and it ends where the enclosing block ends. It takes the same items as a `with`. A `scoped with` cannot be the last statement of a block, because nothing would run inside it (E1117). A block can have several; the last one ends first. A `with { ... }` stays the clearer form when only a part of a block needs the effects.
 
 ### Replacing a handler
 
@@ -178,7 +208,7 @@ Nothing marks the call: `clock.sleep(100)` is written like any other call, and s
 
 - An effect is something a function asks to be able to do, such as printing or reading the clock. A function uses it with `name <- Effect` and calls its operations as `name.operation(...)`.
 - The effects of a function are in its type, as `uses { A, B }`, and are inferred when `uses` is left out. They go on to every caller until a `with` provides them.
-- `with Handler { ... }` provides the effects of a handler to its block; layers and handlers that initialize or open something take parentheses (`with Platform() { ... }`, `with Process() { ... }`).
+- `with Handler { ... }` provides the effects of a handler to its block; layers and handlers that prepare something take parentheses (`with Platform() { ... }`, `with Process() { ... }`). `scoped with` provides them to the rest of a block.
 - Any handler that reaches the host leaves the host effect `Io` in `R`; only entries (`main`, tests) provide `Io`, `Async`, and `ProcessHost`.
 - A function never names its handler, so a later item in a `with` can replace one, for example `TestConsole` for `SystemConsole`.
 - Functions passed as arguments pass their effects on to the call; `uses {}` in a parameter's type accepts only functions without effects (not even `Io`).

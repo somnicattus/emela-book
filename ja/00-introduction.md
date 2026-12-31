@@ -34,7 +34,7 @@ $ curl -fsSL https://emela.dev/install.sh | sh
 $ emela --version
 ```
 
-これにより `emela` が `$HOME/.emela/bin` にインストールされます。Windows では、[`emela-lang/emela` のリリース](https://github.com/emela-lang/emela/releases)から `emela-<version>-x86_64-pc-windows-msvc.zip` をダウンロードし、`emela.exe` を `PATH` の通った場所に配置してください。
+これにより `emela` が `$HOME/.emela/bin` にインストールされます。Windows では、[`emela-lang/emela` のリリース](https://github.com/emela-lang/emela/releases)から `emela-<version>-x86_64-pc-windows-msvc.zip` をダウンロードし、`emela.exe` を `PATH` の通った場所に配置してください。本書の内容にはバージョン 0.30.0 以降が必要です。
 
 プログラムを実行するには、ターゲットに応じたホストが必要です。
 
@@ -148,7 +148,7 @@ sorry, no scone
 
 各章は順に積み上がる構成になっています。他の言語からいくつかの概念をすでに知っている場合は、[README](README.md) の読書ガイドでどこから読み始め、どこを飛ばせるかを確認できます。本書では各章の中で他言語との比較は行いません。比較は付録 A に言語ごとにまとめています。
 
-本書は [emela-lang/spec](https://github.com/emela-lang/spec/blob/main/spec/README.md) の仕様が定める言語を解説します。ルールが重要になる箇所には `[intro.pillars]` のように角括弧でセクション名を示していますので、正確な文言を仕様で確認できます。本書と仕様が食い違う場合は仕様が正しいものです。
+本書は [emela-lang/spec](https://github.com/emela-lang/spec/blob/main/spec/README.md) の仕様が定める言語を解説します。ルールが重要になる箇所には `[intro.pillars]` のように角括弧でセクション名を示していますので、正確な文言を仕様で確認できます。仕様の各セクションは見出しに名前が書かれているため、仕様のリポジトリをその名前で検索すれば見つかります。本書と仕様が食い違う場合は仕様が正しいものです。
 
 特記がない限り、記載する出力は JS ターゲットのものです。`emela run` は最初に実行コマンド（`running` で始まる行）を標準エラーに出力しますが、本書ではその行を省略しています。
 

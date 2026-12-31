@@ -2,7 +2,7 @@
 
 Chapter 1 defined data. This chapter writes the functions that work on it: how to declare and call a function, how a function body is built from bindings and expressions, and how `if` and `match` choose what to compute.
 
-Almost everything in a function body is an expression and has a value: a block, an `if`, a `match`. The exceptions are the *statements*, which act on the rest of the block: a binding, which gives a name to a value, a local function (chapter 3), an effect alias (chapter 6), and the experimental `ensure` statement at the end of this chapter.
+Almost everything in a function body is an expression and has a value: a block, an `if`, a `match`. The exceptions are the *statements*, which act on the rest of the block: a binding, which gives a name to a value, a local function (chapter 3), an effect alias and a `scoped with` (chapter 6), and the experimental `ensure` statement at the end of this chapter.
 
 ## Declaring a function
 
@@ -69,6 +69,8 @@ $ emela run
 - Because callers can write them, parameter names are part of what a function promises. Renaming a parameter of a public function can break its callers.
 
 Constructors follow the same rules (chapter 1), so `User(1, name: "Ada")` is a call like any other.
+
+> **Experimental (`default-arguments`).** When `default-arguments` is enabled (`[intro.experimental]`, `[fn.args]`), a parameter of a top-level function can have a default value after its type, as in `fn connect(host: String, port: Int = 5432) -> String`. A call that leaves the parameter out, `connect("localhost")`, passes that value. The module of the call has to enable the feature too: elsewhere a call passes every argument.
 
 ### Type parameters
 
@@ -152,6 +154,7 @@ A line break ends a statement, so there are no semicolons. An expression continu
 
 | Operators | Kind |
 |---|---|
+| `x!` `x?` `x?T?` | Conversion between `Option` or `Result` and errors (chapter 5) |
 | `!x` `-x` | Negation |
 | `*` `/` `%` | Multiplication, division, remainder |
 | `+` `-` | Addition, subtraction |

@@ -69,14 +69,14 @@ $ emela run
 |---|---|
 | `Seq.from_list(xs)` | `xs` の要素を先頭から順に生成する |
 | `Seq.map(seq, f)` | 各要素に対して `f(x)` を生成する |
-| `Seq.filter(seq, keep)` | `keep(x)` が `True` になる要素だけを生成する |
+| `Seq.filter(seq, f)` | `f(x)` が `True` になる要素だけを生成する |
 | `Seq.take(seq, n)` | 先頭 `n` 個の要素を生成して `seq` を閉じる（`n <= 0` のときは `seq` を開始しない） |
-| `Seq.scan(seq, init, f)` | 各要素で `acc` を `f(acc, x)` に更新し `(acc, x)` を生成する |
+| `Seq.scan(seq, from, f)` | 各要素について、`from` から始まる `acc` を `f(acc, x)` に更新し、`(acc, x)` を生成する |
 | `Seq.to_list(seq)` | 生成されたすべての要素を `List` に集める |
-| `Seq.find(seq, matches)` | 最初に条件を満たした要素を `Option` で返し `seq` を閉じる |
-| `Seq.fold(seq, init, f)` | 先頭から要素を畳み込む |
+| `Seq.find(seq, f)` | `f(x)` が `True` になる最初の要素を `Option` で返し、`seq` を閉じる |
+| `Seq.fold(seq, from, f)` | `from` から始めて、先頭から要素を畳み込む |
 
-`Seq` の関数に渡すコールバック `f`、`keep`、`matches` は純粋（`fails {} uses {}`）です。変換にエフェクトやエラーが必要な場合は、`for` で要素を受け取りながら変換結果を `yield` するジェネレータを書きます。
+`Seq` の関数に渡す関数 `f` は純粋（`fails {} uses {}`）です。変換にエフェクトやエラーが必要な場合は、`for` で要素を受け取りながら変換結果を `yield` するジェネレータを書きます。
 
 ## ジェネレータを書く（`Yield` と `Generator`）
 
@@ -100,9 +100,9 @@ pub effect Generator[Y, I, A, E] {
 }
 
 @intrinsic
-pub handler Generator[Y, I, A, E, R](
+pub dyn handler Generator[Y, I, A, E, R](
   body: fn(use Yield[Y, I], I) -> A fails E uses { R },
-): Generator[Y, I, A, E]
+) -> Generator[Y, I, A, E]
 ```
 
 生産側は `use Yield[Y, I]` ケイパビリティを受け取り、値の準備ができたら `out.yield(value)` を呼び出します。消費側は `with` で `Generator` を開き、`g.next(input)` で駆動します。
@@ -217,20 +217,18 @@ effect Source {
   fn next_line(index: Int) -> Option[String]
 }
 
-handler OpenSource: Source {
-  init {
-    console <- Console
+dyn handler OpenSource() -> Source {
+  with console = Console {
     console.print_line("source opened")
-    Self
-  }
+    provide {
+      fn next_line(index) {
+        if index < 5 { Some("line #{index}") } else { None }
+      }
 
-  release {
-    console <- Console
-    console.print_line("source closed")
-  }
-
-  fn next_line(index) {
-    if index < 5 { Some("line #{index}") } else { None }
+      release {
+        console.print_line("source closed")
+      }
+    }
   }
 }
 
@@ -266,8 +264,8 @@ got: ["line 0", "line 1"]
 ```
 
 - `Seq.take(2)` が `"line 1"` の後で読み取りを止めると、`Generator` の `release` が停止中の `out.yield("line 1")` で `stream_lines` に割り込み、`with OpenSource()` ブロックをアンワインドします。その結果、`to_list` が返る前に `"source closed"` が出力されます。
-- 一度も `next` を呼ばれずに閉じられたジェネレータ（`Seq.take(stream_lines, 0)` など）では `body` が開始されないため、`OpenSource` の `init` も実行されません。
-- ハンドラの `release` が `Yield` ケイパビリティを直接使うことは禁止されています（E4016、`[effect.handler]`）。ジェネレータが閉じられている間は、もう二度と `next` が呼ばれることはないからです。それでも `release` が、ジェネレータの `Yield` ケイパビリティを保持する別エフェクトのハンドラ経由で間接的に `yield` へ到達すると、その `yield` は `with` の内側から誰も起こせないまま永久に待つことになります。Emela はこれを直ちに*局所枯渇*（`deadlock`、`[dyn.suspend]`）として検出します。枯渇の仕組み全体は第 13 章で詳しく扱います。
+- 一度も `next` を呼ばれずに閉じられたジェネレータ（`Seq.take(stream_lines, 0)` など）では `body` が開始されないため、`OpenSource` のセットアップも実行されません。
+- ハンドラの `release` が `Yield` ケイパビリティを直接使うことは禁止されています（E4016、`[effect.dyn-handler]`）。ジェネレータが閉じられている間は、もう二度と `next` が呼ばれることはないからです。それでも `release` が、ジェネレータの `Yield` ケイパビリティを保持する別エフェクトのハンドラ経由で間接的に `yield` へ到達すると、その `yield` は `with` の内側から誰も起こせないまま永久に待つことになります。Emela はこれを直ちに*局所枯渇*（`deadlock`、`[dyn.suspend]`）として検出します。枯渇の仕組み全体は第 13 章で詳しく扱います。
 
 ## まとめ
 

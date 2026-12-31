@@ -120,7 +120,7 @@ A call is in tail position when it is:
 
 (When the experimental `ensure` feature is enabled, the last expressions of both the rest of the block and the `instead` block are also tail positions when the enclosing block is, `[fn.loop]`, `[fn.ensure]`.)
 
-So `x + sum(rest)` is not a tail call (the addition comes after it), and neither is a call inside an anonymous function, which runs as part of some other call. A call inside the body of a `with` (chapter 6) is not a tail call either, because the `with` still has work to do after its body ends (chapter 11), and neither is a call inside the expression that an `escape` handles, because an arm may still run after it. A call in these last two places can look like a tail call, so `emela lint` (chapter 7) warns when a function calls itself there (W3102):
+So `x + sum(rest)` is not a tail call (the addition comes after it), and neither is a call inside an anonymous function, which runs as part of some other call. A call inside the body of a `with` (chapter 6) is not a tail call either, because the `with` still has work to do after its body ends (chapter 11). The same holds for the statements after a `scoped with`, which are its body (chapter 6). Neither is a call inside the expression that an `escape` handles, because an arm may still run after it. The operand of a postfix `!` or `?` (chapter 5) is not in tail position for the same reason. A call in the body of a `with` or in the expression of an `escape` can look like a tail call, so `emela lint` (chapter 7) warns when a function calls itself there (W3102):
 
 ```emel
 error Closed
